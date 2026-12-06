@@ -26,14 +26,16 @@ They can't both be on one card, because both use the name `FW96658T.BIN`.
    [bases.txt](bases.txt):
    - patch-loader, known base: patch it in RAM into the build it was made from (the `-Build` number). The build
      itself (already flashed) starts as it is.
-   - type probe, known firmware: put a "Type probe / TYPE X / <firmware name>" screen in place of its
-     start-up picture.
-   - both, unknown firmware: put "Unknown firmware" in place of its start-up picture, and **don't patch
-     it**. If no start-up picture can be found, pause for about 15 s instead.
+   - type probe, known firmware: put a `"Type probe v11 / TYPE X / <firmware name>"` screen in place of its
+     start-up picture (also recognises confirmed code-only firmwares `0dan0 v7.1 Type C` and `A3026`).
+   - both, unknown firmware: put `"Unknown firmware"` (or in probe v11, a family-size guess such as
+     `"Unknown (size: Type C)"` when the unpacked size matches a known family) in place of its start-up
+     picture, and **don't patch it**. If no start-up picture can be found, pause for about 15 s instead.
 4. **Start it** exactly like a normal boot from flash.
 
 Every screen also shows a **code**, `SSSSSSSS-ZZZZZZ`: the word sum, then the low 24 bits of the size, in hex.
-For an unknown firmware, the code is what to report. The screen is assembled at boot from precomputed JPEG
+The type probe (v11) also scans unpacked RAM for the factory `DV280N.*` build string and shows **`Ver: ...`**
+under the code. For an unknown firmware, the code and `Ver:` string are what to report. The screen is assembled at boot from precomputed JPEG
 pieces (`tools/splashgen.py`, `tools/jpegbits.py`). It's written only where the old picture was, and only if
 it fits.
 
@@ -45,19 +47,19 @@ Kodak firmware. For the current base list it's about 175 KB. The probe is about 
 
 ## Building
 
-```powershell
-.\build.ps1 -Build <N> -Card                 # patch-loader -> out\build-<N>\FW96658T.BIN (next to FWDV280.BIN)
-.\build.ps1 -Build <N> -Card -Drive E        # ...and copy FW96658T.BIN to the SD card in E:
-.\build.ps1 -Build <N> -Card -Dump <file>    # ...and test it in an emulator first (see below)
-
-python tools\make_probe.py --out out\probe\FW96658T.BIN [--dump <file>]   # type probe
+```bash
+python3 build.py --build <N> --card                  # patch-loader -> out/build-<N>/FW96658T.BIN
+python3 build.py --build <N> --card --dump <file>    # ...and test it in an emulator first (see below)
+python3 tools/make_probe.py --out out/probe/FW96658T.BIN [--dump <file>]   # type probe
 ```
+
+*(On Windows PowerShell you can also use `.\build.ps1 -Build <N> -Card [-Drive E] [-Dump <file>]`.)*
 
 Both need Python with Pillow and numpy (`pip install pillow numpy`) for the screens.
 
 - `tools/pldr_common.py`: the shared steps. It loads and verifies the bases, picks the highest JPEG quality
-  at which every screen fits its picture, compiles with the WSL toolchain, runs the `.bss` and `$k0/$k1`
-  audits, and writes the raw image (header, size word, bootloader checksum).
+  at which every screen fits its picture, compiles natively on Linux (or via WSL on Windows), runs the `.bss`
+  and `$k0/$k1` audits, and writes the raw image (header, size word, bootloader checksum).
 - `tools/make_pldr.py`: the patch-loader. It finds the words in which each base differs from the target,
   stores each target word once in a shared pool, writes `build\pldr\bases.h` and compiles with `-DPATCH`.
 - `tools/make_probe.py`: the probe. It writes one screen per known firmware, plus the unknown one, into

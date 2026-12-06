@@ -100,13 +100,24 @@ def load_bases(bld, use=None):
     return bases
 
 
-def make_screens(bld, screens, slots, heading='Type probe', note=''):
+def ver_of(img):
+    """Extract DV280* version string from unpacked image (matches pldr.c find_ver)."""
+    import re
+    for s, e in ((0x320000, min(len(img), 0x338000)), (0, len(img))):
+        if s < e:
+            m = re.search(rb'DV280(?:[A-Z]\.|\.)[^\x00-\x1f\x7f-\xff]{0,22}', img[s:e])
+            if m:
+                return m.group(0).decode('ascii', 'replace')[:28]
+    return ''
+
+
+def make_screens(bld, screens, slots, heading='Type probe', note='', ver=False):
     """The highest JPEG quality at which every screen fits its slot. Writes splashgen.h (+ .pkl for the emulator)."""
     import splashgen
     lo, hi, best = 10, 95, None
     while lo <= hi:
         q = (lo + hi) // 2
-        sg_q = splashgen.build(screens, q, heading, note)
+        sg_q = splashgen.build(screens, q, heading, note, ver=ver)
         sizes_q = splashgen.check(sg_q, screens, bld)
         if all(z <= s - SPARE for z, s in zip(sizes_q, slots)):
             best, sg, sizes = q, sg_q, sizes_q
@@ -123,10 +134,11 @@ def make_screens(bld, screens, slots, heading='Type probe', note=''):
 
 
 def expected_screen(sg, img, scr, off):
-    """The unpacked image with screen scr (and img's code) in the picture at off, as the card program leaves it."""
+    """The unpacked image with screen scr (and img's code + optional ver) in the picture at off."""
     import splashgen
     old = jpeg_len(img, off)
-    jpg = splashgen.compose(sg, scr, code_of(img))
+    ver = ver_of(img) if sg[4] else ''
+    jpg = splashgen.compose(sg, scr, code_of(img), ver)
     if len(jpg) > old:
         die('screen %d does not fit (%d > %d)' % (scr, len(jpg), old))
     out = bytearray(img)
@@ -134,31 +146,39 @@ def expected_screen(sg, img, scr, off):
     return bytes(out)
 
 
+def _sh_path(p):
+    if os.name == 'nt':
+        return run(['wsl.exe', 'wslpath', '-a', p.replace('\\', '/')]).strip()
+    return p
+
+
+def _sh(cmd, cwd=ROOT):
+    return run(['wsl.exe', 'bash', '-c', cmd] if os.name == 'nt' else ['bash', '-c', cmd], cwd=cwd)
+
+
 def compile_card(bld, defines=()):
     """Compile pldr/ with the generated headers in bld. Returns (text, symbols)."""
-    w = lambda p: run(['wsl.exe', 'wslpath', '-a', p.replace('\\', '/')]).strip()
-    src, b = w(os.path.join(ROOT, 'pldr')), w(bld)
+    src, b = _sh_path(os.path.join(ROOT, 'pldr')), _sh_path(bld)
     cc = 'mipsel-linux-gnu-gcc -march=mips32r2 -EL -fno-pic -mno-abicalls -G0'
-    run(['wsl.exe', 'bash', '-c',
-         "cd '%s' && %s %s -ffreestanding -nostdlib -Os -fno-builtin -Wall -I. -I'%s' -c '%s/pldr.c' -o pldr.o && "
-         "%s -c '%s/entry.S' -o entry.o && "
-         "mipsel-linux-gnu-ld -EL -T '%s/pldr.ld' --no-dynamic-linker -o pldr.elf entry.o pldr.o && "
-         "mipsel-linux-gnu-objcopy -O binary -j .text pldr.elf pldr.text"
-         % (b, cc, ' '.join('-D' + d for d in defines), src, src, cc, src, src)])
+    _sh("cd '%s' && %s %s -ffreestanding -nostdlib -Os -fno-builtin -Wall -I. -I'%s' -c '%s/pldr.c' -o pldr.o && "
+        "%s -c '%s/entry.S' -o entry.o && "
+        "mipsel-linux-gnu-ld -EL -T '%s/pldr.ld' --no-dynamic-linker -o pldr.elf entry.o pldr.o && "
+        "mipsel-linux-gnu-objcopy -O binary -j .text pldr.elf pldr.text"
+        % (b, cc, ' '.join('-D' + d for d in defines), src, src, cc, src, src))
     sym = {}
-    for l in run(['wsl.exe', 'bash', '-c', "mipsel-linux-gnu-nm '%s/pldr.elf'" % b]).splitlines():
+    for l in _sh("mipsel-linux-gnu-nm '%s/pldr.elf'" % b).splitlines():
         p = l.split()
         if len(p) == 3:
             sym[p[2]] = int(p[0], 16)
-    for l in run(['wsl.exe', 'bash', '-c', "mipsel-linux-gnu-objdump -h '%s/pldr.elf'" % b]).splitlines():
+    for l in _sh("mipsel-linux-gnu-objdump -h '%s/pldr.elf'" % b).splitlines():
         p = l.split()
         if len(p) > 2 and p[1] == '.bss' and int(p[2], 16):
             die('.bss is not empty (it would not be in the image)')
     if sym.get('_entry') != RELOC + 0x100:
         die('_entry not at %#x' % (RELOC + 0x100))
     # k0/k1 audit (the exception handler clobbers them): code only, the tables follow it
-    data = [v for k, v in sym.items() if k.startswith(('sg_', 'base_', 'sig_', 'run_', 'pool')) and v >= RELOC]
-    dis = run(['wsl.exe', 'bash', '-c', "mipsel-linux-gnu-objdump -d --stop-address=0x%x '%s/pldr.elf'" % (min(data), b)])
+    data = [v for k, v in sym.items() if k.startswith(('sg_', 'base_', 'sig_', 'run_', 'pool', 'fam_')) and v >= RELOC]
+    dis = _sh("mipsel-linux-gnu-objdump -d --stop-address=0x%x '%s/pldr.elf'" % (min(data), b))
     insns = [l.split('\t', 2)[-1] for l in dis.splitlines() if l.count('\t') >= 2]
     if not insns or any(('k0' in s or 'k1' in s) for s in insns):
         die('k0/k1 used in the card program code')

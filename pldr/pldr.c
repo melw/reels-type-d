@@ -225,9 +225,9 @@ static void sg_dc(const u32 (*tab)[2], int diff)   /* one DC code: category + ma
         sg_put(diff < 0 ? (u32)(diff + (1 << c) - 1) : (u32)diff, c);
 }
 
-static u32 sg_compose(u32 scr, const u8 *code) /* code = 14 hex digit values; returns the JPEG length */
+static u32 sg_compose(u32 scr, const u8 *code, const u8 *ver) /* code = 14 hex values; ver = 28 chars */
 {
-    u32 i, it;
+    u32 i, it, slot;
     int py = 0, pb = 0, pr = 0;
     const int *x;
     for (i = 0; i < SG_HDR; i++)
@@ -236,7 +236,17 @@ static u32 sg_compose(u32 scr, const u8 *code) /* code = 14 hex digit values; re
     sg_acc = sg_n = 0;
     for (i = sg_scr[scr][0]; i < sg_scr[scr][0] + sg_scr[scr][1]; i++) {
         it = sg_prog[i];
-        x = (it & 0x8000) ? sg_item[SG_NITEM + code[(it >> 4) & 0xff] * SG_ROWS + (it & 0xf)] : sg_item[it];
+        if (it & 0x8000) {
+            slot = (it >> 4) & 0xff;
+#if SG_VROWS
+            if (slot >= 14)
+                x = sg_item[SG_NITEM + 16 * SG_ROWS + ver[slot - 14] * SG_VROWS + (it & 0xf)];
+            else
+#endif
+                x = sg_item[SG_NITEM + code[slot] * SG_ROWS + (it & 0xf)];
+        } else {
+            x = sg_item[it];
+        }
         sg_dc(sg_dcl, x[0] - py);
         sg_bits(x[6], x[7]);
         sg_dc(sg_dcc, x[1] - pb);
@@ -304,9 +314,54 @@ static u32 find_splash(u32 usz, u32 *len)      /* first referenced 864x480 JPEG 
     return 0;
 }
 
+#if SG_VROWS
+static u8 ver_idx(u8 c)
+{
+    if (c >= '0' && c <= '9')
+        return (u8)(1 + c - '0');
+    if (c >= 'A' && c <= 'Z')
+        return (u8)(11 + c - 'A');
+    if (c == '.')
+        return 37;
+    if (c == '-')
+        return 38;
+    return 0;
+}
+
+static int find_ver_range(const volatile u8 *b, u32 start, u32 end, u8 *ver)
+{
+    u32 i, j;
+    u8 c;
+    for (i = start; i + 8 < end; i++) {
+        if (b[i] == 'D' && b[i + 1] == 'V' && b[i + 2] == '2' && b[i + 3] == '8' && b[i + 4] == '0' &&
+            ((b[i + 5] >= 'A' && b[i + 5] <= 'Z' && b[i + 6] == '.') || b[i + 5] == '.')) {
+            for (j = 0; j < 28 && i + j < end; j++) {
+                c = b[i + j];
+                if (c < 0x20 || c > 0x7e)
+                    break;
+                ver[j] = ver_idx(c);
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void find_ver(u32 usz, u8 *ver)
+{
+    const volatile u8 *b = (const volatile u8 *)FW;
+    u32 i;
+    for (i = 0; i < 28; i++)
+        ver[i] = 0;
+    if (usz > 0x320000 && find_ver_range(b, 0x320000, usz < 0x338000 ? usz : 0x338000, ver))
+        return;
+    find_ver_range(b, 0, usz, ver);
+}
+#endif
+
 static int show(u32 scr, u32 off, u32 len, u32 sum, u32 usz)   /* 1 = the screen is in place */
 {
-    u8 code[14];
+    u8 code[14], ver[28];
     u32 i, n;
     volatile u8 *b = (volatile u8 *)FW;
     if (!off || !len)
@@ -315,7 +370,12 @@ static int show(u32 scr, u32 off, u32 len, u32 sum, u32 usz)   /* 1 = the screen
         code[i] = (sum >> (28 - 4 * i)) & 15;
     for (i = 0; i < 6; i++)
         code[8 + i] = (usz >> (20 - 4 * i)) & 15;
-    n = sg_compose(scr, code);
+#if SG_VROWS
+    find_ver(usz, ver);
+#else
+    ver[0] = 0;
+#endif
+    n = sg_compose(scr, code, ver);
     if (n > len)
         return 0;
     for (i = 0; i < len; i++)                  /* the new picture, then zeros up to the old picture's end */
@@ -372,13 +432,24 @@ void pldr_main(void)
                 FW[(run_off[i] >> 2) + j] = pool[k];
 #else
         off = base_off[hit];
-        len = jpeg_len(off, usz) == base_len[hit] ? base_len[hit] : 0;   /* the picture we know must be there */
+        if (off)
+            len = jpeg_len(off, usz) == base_len[hit] ? base_len[hit] : 0;   /* the picture we know must be there */
+        else {
+            len = 0;
+            off = find_splash(usz, &len);
+        }
         k = show(base_scr[hit], off, len, sum, usz);
 #endif
     } else {
+        u32 uscr = 0;
+#ifdef NFAM
+        for (i = 0; i < NFAM; i++)
+            if (usz == fam_size[i])
+                uscr = fam_scr[i];
+#endif
         len = 0;
         off = find_splash(usz, &len);
-        k = show(0, off, len, sum, usz);
+        k = show(uscr, off, len, sum, usz);
         if (!k) {                              /* nowhere to show the code: the pause is the signal */
             TIMER_EN = 1;
             t0 = TIMER_US;

@@ -169,7 +169,7 @@ def same(label, uc, want):
 def main():
     stub = open(sys.argv[1], 'rb').read()
     dump = open(sys.argv[2], 'rb').read()
-    opt = dict(x.split('=', 1) for x in sys.argv[3:] if x.split('=', 1)[0] in ('halt', 'sg', 'unknown', 'own'))
+    opt = dict(x.split('=', 1) for x in sys.argv[3:] if x.split('=', 1)[0] in ('halt', 'sg', 'unknown', 'unknown_scr', 'own'))
     cases = [x.split('=') for x in sys.argv[3:] if x.split('=', 1)[0] not in opt]
     halt_addr = int(opt['halt'], 16)
     sg = pickle.load(open(opt['sg'], 'rb'))
@@ -192,7 +192,7 @@ def main():
     st, uc = run(stub, with_fw(dump, packed), body, mutate=len(base))
     if not st['done'] or st['treads']:
         raise SystemExit('FAIL unknown: done=%s timer reads=%d' % (st['done'], st['treads']))
-    want = C.expected_screen(sg, bytes(base), 0, int(uoff, 16))
+    want = C.expected_screen(sg, bytes(base), int(opt.get('unknown_scr', '0')), int(uoff, 16))
     same('unknown', uc, expect(want))
     print('emu OK  unknown -> code %s on its splash, not patched, no pause, firmware started' % C.code_of(bytes(base))); n += 1
 
