@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| Windows 10/11 | the packing tools are Windows executables |
-| WSL with Ubuntu | for the MIPS cross compiler. Tested: Ubuntu 24.04, `mipsel-linux-gnu-gcc` 12.4 |
-| Python 3 on Windows | as `python` on the PATH, with Pillow (`pip install pillow`) for the boot splash; for `-Card` and the type probe also numpy |
-| `base\FWDV280.BIN` | videodoctor's Type D release, see [../base/README.md](../base/README.md) |
-| `bin\ntkcalcVS.exe`, `bin\bfc4ntkVS.exe` | Novatek packing tools, see [../bin/README.md](../bin/README.md) |
+| Linux or Windows 10/11 | `build.py` runs natively on Linux (or Windows + WSL) without `.exe` tools; `build.ps1` is Windows-only |
+| MIPS cross-toolchain | `gcc-mipsel-linux-gnu` + `binutils-mipsel-linux-gnu` (tested: Ubuntu 24.04 `mipsel-linux-gnu-gcc` 12.4; on newer Ubuntu without `gcc-mipsel-linux-gnu`, an Ubuntu 24.04 `distrobox` works) |
+| Python 3 | with Pillow (`python3-pil` / `pip install pillow`) for the boot splash; for `--card` / `-Card` and the type probe also `numpy`; for `--dump` / `-Dump` also `unicorn` |
+| `base/FWDV280.BIN` | videodoctor's Type D release, see [../base/README.md](../base/README.md) |
+| `bin/ntkcalcVS.exe`, `bin/bfc4ntkVS.exe` | only needed for `build.ps1` / `--legacy-pack` (byte-identical historical `.BIN` rebuilds), see [../bin/README.md](../bin/README.md) |
 
 Toolchain, once:
 
@@ -22,6 +22,14 @@ pip install unicorn                  # only for the emulator test (-Dump)
 ```
 
 ## Build
+
+Cross-platform (`build.py`, Linux or Windows+WSL, pure-Python packing via `tools/ntk.py` + `tools/bcl_lz.py`):
+
+```bash
+python3 build.py --build <N> [--card] [--dump <flash.bin>] [--date YYYY-MM-DD] [--resolution std|native]
+```
+
+Windows PowerShell (`build.ps1`, using `bin\*.exe`):
 
 ```powershell
 .\build.ps1 -Build <N>
@@ -126,15 +134,11 @@ Details, the base files and the emulator test: [../pldr/README.md](../pldr/READM
 
 ### Type probe
 
-```powershell
-python tools\make_probe.py --out out\probe\FW96658T.BIN
+```bash
+python3 tools/make_probe.py --out out/probe/FW96658T.BIN [--dump <flash.bin>]
 ```
 
-The same kind of card file, but it changes nothing: it shows which firmware is installed and which type
-it is for ("Type probe / TYPE D / reels-type-d FW 292" and a code) on the start-up screen, then starts the
-firmware as usual. It names the firmware, not the hardware: a unit flashed with the wrong type shows that
-wrong type. Unknown firmware shows "Unknown firmware" and its code. It's built from the same source as the
-patch-loader, see [../pldr/README.md](../pldr/README.md).
+The same kind of card file, but it changes nothing: it shows which firmware is installed (`Type probe v11 / TYPE D / ...`, `Code: SSSSSSSS-ZZZZZZ`, and `Ver: DV280N...` scanned from RAM), then starts the firmware as usual. It names the firmware, not the hardware: a unit flashed with the wrong type shows that wrong type. Unknown firmware shows `"Unknown firmware"` (or a family-size guess such as `"Unknown (size: Type C)"`), its code, and its `Ver:` string; confirmed code-only firmwares (`0dan0 v7.1 Type C`, `A3026`) are also recognised. It's built from the same source as the patch-loader, see [../pldr/README.md](../pldr/README.md).
 
 ## It didn't flash
 

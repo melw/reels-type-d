@@ -31,17 +31,23 @@ Using it: **[docs/USER-GUIDE.md](docs/USER-GUIDE.md)**. Building it:
 
 ## Quick build
 
-Windows 10/11 with WSL (Ubuntu) and Python 3:
+Cross-platform (`build.py`, Linux or Windows with WSL) or Windows PowerShell (`build.ps1`):
+
+```bash
+# Linux (or WSL Ubuntu 24.04) toolchain + Python packages:
+sudo apt install gcc-mipsel-linux-gnu binutils-mipsel-linux-gnu python3-pil python3-numpy
+
+# one-time: base/FWDV280.BIN (videodoctor's release) -- see base/README.md
+# (Windows build.ps1 also uses bin/*.exe; build.py packs natively in Python via tools/ntk.py + bcl_lz.py)
+
+python3 build.py --build <N>                 # -> out/build-<N>/FWDV280.BIN   (<N> = number shown on screen)
+python3 build.py --build <N> --card          # also build FW96658T.BIN (runs from the card, no flashing)
+```
+
+On Windows PowerShell (with `bin\*.exe` for byte-identical legacy release rebuilds):
 
 ```powershell
-# one-time: toolchain in WSL, Pillow for the boot splash (+ numpy for -Card)
-wsl sudo apt install gcc-mipsel-linux-gnu binutils-mipsel-linux-gnu
-pip install pillow numpy
-
-# one-time: base\FWDV280.BIN (videodoctor's release) and bin\*.exe (packing tools)
-#           -- see base\README.md and bin\README.md
-
-.\build.ps1 -Build <N>              # -> out\build-<N>\FWDV280.BIN   (<N> = number shown on screen)
+.\build.ps1 -Build <N>              # -> out\build-<N>\FWDV280.BIN
 .\build.ps1 -Build <N> -Drive E     # ...and copy it to the FAT32 SD card in E:
 .\build.ps1 -Build <N> -Card -Drive E   # or: run it from the card without flashing (pldr\README.md)
 ```
@@ -60,9 +66,11 @@ tools/make_pldr.py   builds the patch-loader FW96658T.BIN (runs a build from the
 tools/make_probe.py  builds the type probe FW96658T.BIN (shows the installed firmware and its type, changes nothing)
 tools/pldr_common.py shared build steps of the two; splashgen.py + jpegbits.py: their start-up screens
 tools/emu_pldr.py    emulator test for both (needs a flash dump, optional)
-tools/bcl_lz.py      Novatek BCL1/LZ unpacker (and packer) in Python
+tools/bcl_lz.py      Novatek BCL1/LZ unpacker and packer in Python
+tools/ntk.py         Novatek image + BCL1 checksums and packing in Python (no .exe tools needed)
 pldr/                the card programs' source (one pldr.c for both) and the firmware they recognise (bases.txt)
-build.ps1            compile -> splice -> pack -> stage [-> patch-loader]
+build.py             cross-platform build (Linux & Windows/WSL): compile -> splice -> Python pack -> stage [--card]
+build.ps1            Windows PowerShell build (uses bin/*.exe for legacy byte-identical release rebuilds)
 deploy.ps1           copy a build to an SD card (to flash, or -Card to run from the card)
 base/                videodoctor's base firmware goes here (not committed)
 bin/                 the two Novatek packing tools go here (not committed)

@@ -19,7 +19,7 @@ def _vlc(x):
     return bytes(reversed(groups))
 
 
-def lz_compress(data, max_chain=16, window=99999):
+def lz_compress(data, max_chain=128, window=99999):
     n = len(data)
     counts = [0] * 256
     for b in data[:min(n, 1 << 22)]:
