@@ -26,6 +26,18 @@ never touches the boot path, so a bad build can always be reflashed from the car
 Your settings normally survive reflashing, because they live in the unit's settings memory, not in
 the firmware.
 
+## Card tools (no flashing)
+
+The probe and dumper are card tools that run from `FW96658T.BIN` without touching the SPI flash:
+
+- **Type probe** shows the installed firmware type, code and `Ver:` string. It is the quickest way to
+  identify a unit. See [PROBE.md](PROBE.md).
+- **SD flash dumper** reads the 4 MB SPI flash and saves it as `DUMP.BIN` on the card. Keep the dump
+  private: it contains settings and calibration data. See [DUMPER.md](DUMPER.md).
+
+`FWDV280.BIN` on the same card wins, so remove it before running either. The probe and dumper use the same
+filename; put only one on the card.
+
 ## The screen
 
 Everything is drawn in the black border to the right of the picture, so nothing covers the film. Colour

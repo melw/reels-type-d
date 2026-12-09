@@ -27,7 +27,8 @@ You supply videodoctor's base yourself, and the build checks it by SHA256.
 | **Stall guard** | If no frame is encoded for ~8 s: `REC STALLED` warning; ~12 s: stops the recording cleanly and saves the file                                                                        |
 
 Using it: **[docs/USER-GUIDE.md](docs/USER-GUIDE.md)**. Building it:
-**[docs/BUILDING.md](docs/BUILDING.md)**.
+**[docs/BUILDING.md](docs/BUILDING.md)**. Card tools: **[type probe](docs/PROBE.md)** and
+**[SD flash dumper](docs/DUMPER.md)**.
 
 ## Quick build
 
@@ -64,23 +65,27 @@ tools/fonts/         Courier Prime for the boot splash (SIL Open Font License)
 tools/osd_build.py   splices the mod into the base and applies every patch (each one asserts the original instruction first)
 tools/make_pldr.py   builds the patch-loader FW96658T.BIN (runs a build from the card, no flashing)
 tools/make_probe.py  builds the type probe FW96658T.BIN (shows the installed firmware and its type, changes nothing)
-tools/pldr_common.py shared build steps of the two; splashgen.py + jpegbits.py: their start-up screens
-tools/emu_pldr.py    emulator test for both (needs a flash dump, optional)
+tools/make_dumper.py builds the SD flash dumper FW96658T.BIN (saves the whole 4 MB flash to DUMP.BIN on the card)
+tools/pldr_common.py shared build steps; splashgen.py + jpegbits.py: the start-up screens
+tools/emu_pldr.py    emulator test for the card programs (needs a flash dump, optional)
+tools/dumpdiff.py    compare two flash dumps by region (loader / app / post-app / NVM config)
 tools/bcl_lz.py      Novatek BCL1/LZ unpacker and packer in Python
 tools/ntk.py         Novatek image + BCL1 checksums and packing in Python (no .exe tools needed)
-pldr/                the card programs' source (one pldr.c for both) and the firmware they recognise (bases.txt)
+pldr/                the card programs' source (pldr.c for the patch-loader/probe, dumper.c for the dumper) and the firmware the patch-loader/probe recognise (bases.txt)
 build.py             cross-platform build (Linux & Windows/WSL): compile -> splice -> Python pack -> stage [--card]
 build.ps1            Windows PowerShell build (uses bin/*.exe for legacy byte-identical release rebuilds)
 deploy.ps1           copy a build to an SD card (to flash, or -Card to run from the card)
 base/                videodoctor's base firmware goes here (not committed)
 bin/                 the two Novatek packing tools go here (not committed)
-docs/                user guide, building, technical notes, changelog
+docs/                user guide, card tools, building, technical notes, changelog
 ```
 
 ## Documentation
 
 - [USER-GUIDE.md](docs/USER-GUIDE.md): flashing, the menu, what the screen shows, troubleshooting
-- [BUILDING.md](docs/BUILDING.md): toolchain, first build, flashing, recovery
+- [BUILDING.md](docs/BUILDING.md): toolchain, first build, flashing, recovery, card tools, dump comparison
+- [PROBE.md](docs/PROBE.md): identify the installed firmware from a card, without flashing
+- [DUMPER.md](docs/DUMPER.md): save the 4 MB SPI flash to `DUMP.BIN` on the card
 - [TECHNICAL.md](docs/TECHNICAL.md): hooks, addresses, memory map, rate control, OSD drawing, how to extend it
 - [CHANGELOG.md](docs/CHANGELOG.md)
 

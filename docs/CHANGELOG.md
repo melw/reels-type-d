@@ -5,14 +5,28 @@ between were development and test builds. The top entry is the latest release. W
 is given, that command run on the release's commit gives a `FWDV280.BIN` with exactly that SHA256 (see
 [BUILDING.md](BUILDING.md#reproducibility-check)).
 
+## Card tools: type probe v12, SD flash dumper v3
+Rebuild: `python3 tools/make_probe.py --out out/probe/FW96658T.BIN --ver 12` and
+`python3 tools/make_dumper.py --out out/dumper/FW96658T.BIN --ver 3`
+
+- **Type probe v12.** Recognises which firmware or device version is in use.
+  More details in: [PROBE.md](PROBE.md).
+- **SD flash dumper.** New card program: reads the 4 MB SPI flash and saves it as `DUMP.BIN` on the
+  card; it never writes the flash. The start-up screen shows type, code and `Ver:` like the probe.
+  Use a spare card: it writes FAT32 metadata. **Do not post `DUMP.BIN` publicly.** For more details see:
+  [DUMPER.md](DUMPER.md).
+- **`tools/dumpdiff.py`.** Compares two flash dumps by region (loader, packed app, post-app, NVM/config), so
+  a bad read is easy to distinguish from normal settings/counter drift.
+- More about the card programs and the emulator tests: [../pldr/README.md](../pldr/README.md).
+
 ## FW 295
 Rebuild: `.\build.ps1 -Build 295 -Date 2026-11-22`, SHA256
 `32ceee0440de58cd0784ffb944ab56b5c63bbf70009812890c67005445861226`
 
 - **24 FPS support.** In recording mode it's possible to toggle now between 16/18/24 frames per second.
-- **Card only mode.** Build and deploy with `-Card` to generate **`FW96658T.BIN`** - this build never 
+- **Card only mode.** Build and deploy with `-Card` to generate **`FW96658T.BIN`** - this build never
   flashes anything on the device, it is executed at boot as long as the bin file is kept on the SD card.
-- **Type probe.** Experimental Type probe that launches in Card mode and attempts to detect which 
+- **Type probe.** Experimental Type probe that launches in Card mode and attempts to detect which
   firmware or device type you're running.
 - For more information on the Card mode and Type probe, see [../pldr/README.md](../pldr/README.md)
 

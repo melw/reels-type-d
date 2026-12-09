@@ -5,16 +5,20 @@ the root of the card, the bootloader loads it into RAM and runs it. **It never w
 the card (or the file) and the unit boots its installed firmware again. Field reports show that Type C units
 and the newer A3026 units run it too.
 
-Two programs are built from the same source (`pldr.c`, `entry.S`) for that slot:
+Three programs run from that slot, all using the name `FW96658T.BIN` (so only one can be on a card):
 
-- **the patch-loader** (`build.ps1 -Card`): runs a build on top of the installed firmware, without flashing.
-- **the type probe** (`python tools/make_probe.py`): shows which firmware is installed and which type it is
+- **the patch-loader** (`build.py --card`): runs a build on top of the installed firmware, without flashing.
+- **the type probe** (`python3 tools/make_probe.py`): shows which firmware is installed and which type it is
   for, and changes nothing. It names the firmware, not the hardware: a unit flashed with the wrong type shows
   that wrong type.
+- **the SD flash dumper** (`python3 tools/make_dumper.py`): reads the whole 4 MB SPI flash and writes it to
+  `DUMP.BIN` on the card. It never writes the flash chip, but it does write the card's FAT32 metadata. The
+  dump contains settings and calibration data, so don't post it publicly.
 
-They can't both be on one card, because both use the name `FW96658T.BIN`.
+The patch-loader and the probe are built from `pldr.c`; the dumper from `dumper.c` (same `entry.S`).
+User-facing guides: [type probe](../docs/PROBE.md) and [SD flash dumper](../docs/DUMPER.md).
 
-## What both do at every power-on
+## What the patch-loader and probe do at every power-on
 
 1. **Check the bootloader** (read only). Are the bootloader routines they need exactly the Type D ones? The
    check covers 38 words from [sig.h](sig.h): the start of every routine used, plus the bootloader's id string.
@@ -26,36 +30,44 @@ They can't both be on one card, because both use the name `FW96658T.BIN`.
    [bases.txt](bases.txt):
    - patch-loader, known base: patch it in RAM into the build it was made from (the `-Build` number). The build
      itself (already flashed) starts as it is.
-   - type probe, known firmware: put a `"Type probe v11 / TYPE X / <firmware name>"` screen in place of its
-     start-up picture (also recognises confirmed code-only firmwares `0dan0 v7.1 Type C` and `A3026`).
-   - both, unknown firmware: put `"Unknown firmware"` (or in probe v11, a family-size guess such as
-     `"Unknown (size: Type C)"` when the unpacked size matches a known family) in place of its start-up
-     picture, and **don't patch it**. If no start-up picture can be found, pause for about 15 s instead.
+   - type probe, known firmware: put a `"Type probe v<N> / TYPE X / <firmware name>"` screen in place of its
+     start-up picture (also recognises confirmed code-only firmwares `0dan0 v7.1 Type C`, `0dan0 v7.7.1
+     debug Type C`, reels-type-d FW 295, `A3026` and `D0926 .304`; the last two show as `TYPE D (?)`).
+   - patch-loader and probe, unknown firmware: put `"Unknown firmware"` (or in the probe, a family-size
+     guess such as `"Unknown (size: Type C)"` when the unpacked size matches a known family) in place of its
+     start-up picture, and **don't patch it**. If no start-up picture can be found, pause for about 15 s instead.
 4. **Start it** exactly like a normal boot from flash.
 
 Every screen also shows a **code**, `SSSSSSSS-ZZZZZZ`: the word sum, then the low 24 bits of the size, in hex.
-The type probe (v11) also scans unpacked RAM for the factory `DV280N.*` build string and shows **`Ver: ...`**
-under the code. For an unknown firmware, the code and `Ver:` string are what to report. The screen is assembled at boot from precomputed JPEG
-pieces (`tools/splashgen.py`, `tools/jpegbits.py`). It's written only where the old picture was, and only if
-it fits.
+The type probe and the dumper also scan unpacked RAM for the factory `DV280N.*` build string and
+show **`Ver: ...`** under the code. For an unknown firmware, the code and `Ver:` string are what to report.
+The dumper does the same recognition for its status screen, then writes `DUMP.BIN`. The screen is assembled at
+boot from precomputed JPEG pieces (`tools/splashgen.py`, `tools/jpegbits.py`). It's written only where the old
+picture was, and only if it fits.
 
 Unknown firmware is never patched. The mod calls into the firmware at fixed addresses, so it must never be
 applied to a firmware whose layout we haven't checked.
 
 The patch-loader contains only our code and the target build's words at the places that differ, no complete
-Kodak firmware. For the current base list it's about 175 KB. The probe is about 140 KB.
+Kodak firmware. For the current base list it's about 175 KB. The probe is about 227 KB and the dumper about
+199 KB.
 
 ## Building
 
 ```bash
 python3 build.py --build <N> --card                  # patch-loader -> out/build-<N>/FW96658T.BIN
 python3 build.py --build <N> --card --dump <file>    # ...and test it in an emulator first (see below)
-python3 tools/make_probe.py --out out/probe/FW96658T.BIN [--dump <file>]   # type probe
+python3 tools/make_probe.py --out out/probe/FW96658T.BIN [--ver <N>] [--dump <file>]  # type probe
+python3 tools/make_dumper.py --out out/dumper/FW96658T.BIN [--ver <N>] [--dump <file>] # SD flash dumper
 ```
+
+`--ver <N>` sets the tool version shown in the screen heading (each tool defaults to its current version),
+like `build.py --build <N>` sets the firmware's on-screen `FW <N>`. `--no-create` builds the overwrite-only
+dumper.
 
 *(On Windows PowerShell you can also use `.\build.ps1 -Build <N> -Card [-Drive E] [-Dump <file>]`.)*
 
-Both need Python with Pillow and numpy (`pip install pillow numpy`) for the screens.
+These build tools need Python with Pillow and numpy (`pip install pillow numpy`) for the screens.
 
 - `tools/pldr_common.py`: the shared steps. It loads and verifies the bases, picks the highest JPEG quality
   at which every screen fits its picture, compiles natively on Linux (or via WSL on Windows), runs the `.bss`
@@ -65,12 +77,16 @@ Both need Python with Pillow and numpy (`pip install pillow numpy`) for the scre
 - `tools/make_probe.py`: the probe. It writes one screen per known firmware, plus the unknown one, into
   `build\probe\`. Its device-test options are `--exclude NAME` (treat a known firmware as unknown) and
   `--badsig` (act as if the bootloader weren't Type D).
+- `tools/make_dumper.py`: the SD flash dumper. It writes the status/type screens into `build\dumper\`,
+  compiles `dumper.c` (with `-DDUMPER_CREATE` for the default create build) and runs the emulator's
+  create-case tests. `--no-create` builds the overwrite-only variant.
 
 ## The bases
 
-[bases.txt](bases.txt) lists every firmware the programs recognise. Each line has its type, the file offset of
-its start-up picture, its use, and the SHA256 of the packed file. Use `patch` means the patch-loader patches it
-and the probe shows it. Use `probe` means only the probe shows it. The files themselves aren't committed. Put
+[bases.txt](bases.txt) lists the firmwares the patch-loader and probe recognise. Each line has its type, the file
+offset of its start-up picture, its use, and the SHA256 of the packed file. Use `patch` means the patch-loader
+patches it and the probe shows it. Use `probe` means only the probe shows it. The dumper has its own type table
+in `tools/make_dumper.py`, keyed only by unpacked size and word sum. The files themselves aren't committed. Put
 them where `bases.txt` says:
 
 | name | file | where to get it |
@@ -114,6 +130,9 @@ committed. Without a dump, the test is skipped, and the patch-loader's `manifest
 
 - Only the card is written. Neither program writes flash. They read it only with the bootloader's read
   routine, or with the READ command; the emulator test fails on anything else.
+- **The dumper writes the SD card**, not the flash: it allocates or overwrites a 4 MiB `DUMP.BIN` and updates
+  FAT32 metadata (FAT, root directory, FSInfo). Use a spare card. Do not post `DUMP.BIN` publicly: it is the
+  whole flash, including settings and calibration data.
 - If anything doesn't check out, they stop with a black screen. Remove the card and the unit boots its
   installed firmware.
 - `FWDV280.BIN` on the same card wins: that boot flashes it, and the card file runs from the next boot on.
