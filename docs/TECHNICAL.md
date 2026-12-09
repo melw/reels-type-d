@@ -255,7 +255,7 @@ Boot sequence:
   `0x8ff04110`. It unpacks the body to `0x87f05000`, calls it, and then jumps to `*(0x80000000)`.
 - The body checks the card for three names (table at `0x87f08d0c`), in this order:
   - `FWDV280.BIN` → flash it (boot flag 1). The firmware deletes the file afterwards if `NVTDELFW` exists.
-  - `LDDV280.BIN` → **rewrite the bootloader** (flag 2). Never put this on a card.
+  - `LDDV280.BIN` → **rewrite the bootloader** (flag 2).
   - `FW96658T.BIN` → load into RAM and run, no flash write (flag 4). Raw images must have word `0x68` =
     file size; BCL1 files are unpacked to `0x80000000`. A raw image whose word 0 has all of
     `0xb0000000` set takes a separate SRAM path.
@@ -270,8 +270,9 @@ Boot sequence:
   `0xa4` `0x3c0000`. The firmware only tests bit 0 of the flags (after an update, `0x800efb18` and
   `0x80127080`), so it behaves the same after a flash boot and a card boot.
 
-The patch-loader and the type probe ([../pldr/](../pldr/README.md)) are raw `FW96658T.BIN` files built from
-the same `pldr.c` (the patch-loader with `-DPATCH`):
+The patch-loader and the type probe ([../pldr/](../pldr/README.md); probe user guide:
+[PROBE.md](PROBE.md)) are raw `FW96658T.BIN` files built from the same `pldr.c` (the patch-loader with
+`-DPATCH`):
 
 1. `entry.S` copies the image, including the handoff block the bootloader wrote into it, to `0x87000000`.
    It flushes the caches with its own loops (16 KB index operations, as stage 1 does) and continues there
@@ -291,6 +292,12 @@ the same `pldr.c` (the patch-loader with `-DPATCH`):
 4. It restores the handoff block with flag 4 replaced by 8 (a normal flash boot) and `0x98` = firmware
    size, flushes the caches and jumps to the firmware entry `*(0x80000000)`.
 
+**The SD flash dumper** ([../pldr/dumper.c](../pldr/dumper.c); user guide: [DUMPER.md](DUMPER.md)) takes its
+own path: it checks the same bootloader signature, reads all 4 MB with SPI READ `0x03` into RAM, unpacks the
+installed app only to show its type, code and `Ver:` on the start-up screen, then writes `DUMP.BIN` through
+SDIO (`0xb0420000`). It never writes the SPI flash. The default build allocates a 4 MiB FAT32 file (chain,
+root entry, FSInfo) when it is missing or not exactly 4 MiB; `--no-create` builds the overwrite-only variant.
+
 The screens are baseline 4:2:2 JPEGs assembled at boot from precomputed Huffman-coded pieces. Each piece
 leaves out the DC codes of its first block, so the program codes those at boot. That way the 14 hex
 digits can sit in plain 32-pixel cells next to each other.
@@ -307,6 +314,6 @@ digits can sit in plain 32-pixel cells next to each other.
 | `+0x1c` / `+0x20` / `+0x24` | DMA start (write 1) / byte count (rounded up to 16) / RAM address (cached `0x86000000` works; write back the D-cache first, read the data back uncached) |
 | timer | 1 MHz counter at `0xb0040108`, enable at `0xb0040100` |
 
-Both programs use only reads: the bootloader's read, open/close, decompress and cache routines, or the
-READ command `0x03`. If they halt, they do so in a loop before the firmware starts. Removing the card
-recovers the unit.
+The card programs use only reads to touch the flash: the bootloader's read, open/close, decompress and cache
+routines, or the READ command `0x03`. The dumper additionally writes the SD card (never the SPI flash). If a
+program halts, it does so in a loop before the firmware starts. Removing the card recovers the unit.

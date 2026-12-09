@@ -135,10 +135,26 @@ Details, the base files and the emulator test: [../pldr/README.md](../pldr/READM
 ### Type probe
 
 ```bash
-python3 tools/make_probe.py --out out/probe/FW96658T.BIN [--dump <flash.bin>]
+python3 tools/make_probe.py --out out/probe/FW96658T.BIN [--ver <N>] [--dump <flash.bin>]
 ```
 
-The same kind of card file, but it changes nothing: it shows which firmware is installed (`Type probe v11 / TYPE D / ...`, `Code: SSSSSSSS-ZZZZZZ`, and `Ver: DV280N...` scanned from RAM), then starts the firmware as usual. It names the firmware, not the hardware: a unit flashed with the wrong type shows that wrong type. Unknown firmware shows `"Unknown firmware"` (or a family-size guess such as `"Unknown (size: Type C)"`), its code, and its `Ver:` string; confirmed code-only firmwares (`0dan0 v7.1 Type C`, `A3026`) are also recognised. It's built from the same source as the patch-loader, see [../pldr/README.md](../pldr/README.md).
+The same kind of card file, but it changes nothing: it shows which firmware is installed (`Type probe v<N> / TYPE D / ...`, `Code: SSSSSSSS-ZZZZZZ`, and `Ver: DV280N...` scanned from RAM), then starts the firmware as usual. It names the firmware, not the hardware: a unit flashed with the wrong type shows that wrong type. Unknown firmware shows `"Unknown firmware"` (or a family-size guess such as `"Unknown (size: Type C)"`), its code, and its `Ver:` string; confirmed code-only firmwares (`0dan0 v7.1 Type C`, `0dan0 v7.7.1 debug Type C`, reels-type-d FW 295, `A3026 factory`, `D0926 factory`) are also recognised. `--ver <N>` sets the on-screen version, like `--build <N>` sets the firmware's `FW <N>`. It's built from the same source as the patch-loader, see [../pldr/README.md](../pldr/README.md). Using it: [PROBE.md](PROBE.md).
+
+### SD flash dumper
+
+```bash
+python3 tools/make_dumper.py --out out/dumper/FW96658T.BIN [--ver <N>] [--dump <flash.bin>]
+```
+
+Another card file, but this one makes a 4 MB copy of the SPI flash and saves it as `DUMP.BIN` on the SD card. It never writes the flash chip. Its start-up screen shows the firmware type, code and `Ver:` string (like the probe), so a report can be made from a screenshot. The default build creates `DUMP.BIN` when it is missing or not exactly 4 MiB; `--no-create` builds the older overwrite-only variant. Use a spare FAT32 card: it writes FAT32 metadata. **Do not post `DUMP.BIN` publicly** — it contains settings and calibration data. `--ver <N>` sets the on-screen version. Using it: [DUMPER.md](DUMPER.md).
+
+### Comparing dumps
+
+```bash
+python3 tools/dumpdiff.py old.bin new.bin [--ignore 0x3fd000-0x3fd700] [--unpack]
+```
+
+The first file is the reference. `dumpdiff.py` splits each difference into loader (`0x0`-`0x4000`), packed app (to the BCL1 end), post-app and the NVM/config block (`0x3F0000`-`0x400000`), so a suspected bad read is easy to tell from normal flash drift. The firmware saves image settings and counters in `0x3FD000`-`0x3FD700`, so two dumps of the same build are not expected to be hash-identical after the menus are used; pass `--ignore 0x3fd000-0x3fd700` to check only the firmware. `--unpack` also decompresses both apps and prints their size and probe/dumper code. Exit status is 0 when the compared ranges are identical, 1 when they differ.
 
 ## It didn't flash
 
