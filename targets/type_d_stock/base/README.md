@@ -36,7 +36,8 @@ injected code/asset changes. On stock `.302`:
   slot 1 frees 14,240 B (`0x37A0`), ending exactly at the Dnine notice JPEG; the mod links there
   at `0x803370E8`;
 - there is no free in-image scratch block, so `src/osdmenu.c` is built with
-  `targets/type_d_stock_cfg.h`, which moves the scratch state to high RAM (`0x87140000`);
+  `targets/type_d_stock_cfg.h`, which moves the scratch state to high RAM (`0x87140000`) and clears it
+  once on the first `osd_main` call (high RAM is not zeroed by the firmware's BSS init);
 - settings use the real stock NVM words, so they persist across a power-cycle.
 
 `--resolution std` is rejected for now: 1600x1200 needs the videodoctor base's centred crop clamp

@@ -131,6 +131,24 @@ extern uint32_t resolve(uint32_t h);                       /* 0x80006500 */
 #ifndef MENU
 #define MENU ((volatile uint32_t *)0x80345020u)
 #endif
+/* Targets whose scratch is outside the firmware's zeroed BSS (e.g. the stock-base high-RAM block) set
+ * SCRATCH_INIT 1 in their config header: the first osd_main call clears the whole block once, so the
+ * load-once flags, cursor state and record latch cannot start from random DRAM. The magic word marks a
+ * block that this boot already cleared. */
+#ifndef SCRATCH_INIT
+#define SCRATCH_INIT 0
+#endif
+#if SCRATCH_INIT
+#ifndef SCRATCH_INIT_WORDS
+#define SCRATCH_INIT_WORDS 0x200u       /* 0x800 B = the usual scratch reservation */
+#endif
+#ifndef SCRATCH_MAGIC_IDX
+#define SCRATCH_MAGIC_IDX 0x1FFu        /* last word of that block, above every defined scratch field */
+#endif
+#ifndef SCRATCH_MAGIC
+#define SCRATCH_MAGIC 0x4B44534Bu       /* "KDSK" */
+#endif
+#endif
 #define STALL_THRESH 20         /* OnTimer ticks without a new frame before the REC STALLED warning.
                                  * OnTimer MEASURED at ~2-3 Hz (build 267: ~1 tick per encoded frame, worst
                                  * harmless hiccup = 2 ticks) */
@@ -961,6 +979,12 @@ static void rend_p0(volatile uint8_t *p0, int clear) {
     }
 }
 int osd_main(void *a0, void *a1, void *a2, void *a3) {
+#if SCRATCH_INIT
+    if (ST[SCRATCH_MAGIC_IDX] != SCRATCH_MAGIC) {
+        for (uint32_t i = 0; i < SCRATCH_INIT_WORDS; i++) ST[i] = 0;
+        ST[SCRATCH_MAGIC_IDX] = SCRATCH_MAGIC;
+    }
+#endif
     uint32_t ctx = rd(CTX_ADDR);
     int ctxok = (ctx >= 0x80000000u && ctx < 0xb0000000u);
     uint32_t frm = ctxok ? *(volatile uint32_t *)(ctx + 0xd4u) : 0;

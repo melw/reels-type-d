@@ -7,8 +7,9 @@ firmware family and every mod hook site is byte-identical; the differences are t
 Free space: the stock image stores the 864x480 Kodak boot splash twice, byte for byte, and the
 splash selector is the only reference into the second slot. Pointing slot 2 at slot 1 (the same
 2-byte change videodoctor used) frees exactly 14,240 B (`0x37A0`) ending at the Dnine notice JPEG.
-The 13,352 B mod is linked there. Unlike the vd base there is no room for scratch in the image, so
-`type_d_stock_cfg.h` moves the scratch state to high RAM (`0x87140000`).
+The 13,416 B mod is linked there. Unlike the vd base there is no room for scratch in the image, so
+`type_d_stock_cfg.h` moves the scratch state to high RAM (`0x87140000`); `osd_main` clears that block
+once at boot because high RAM is not part of the firmware's zeroed BSS.
 
 Resolution: the stock `.302` table is already native 1728x1296. `std` (1600x1200) needs the vd
 base's centred crop clamp ported, so this target accepts `native` only for now.

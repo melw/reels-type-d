@@ -18,6 +18,10 @@
  * and is the first thing to probe if the mod misbehaves on the device. */
 #define TD_SCRATCH        0x87140000u
 
+/* High RAM is not part of the firmware's zeroed BSS: clear the block on the first osd_main call so
+ * the load-once flags and menu state start from zero even if the DRAM came up with random values. */
+#define SCRATCH_INIT      1
+
 /* ---- scratch state (same offsets as the Type D defaults) ---------------------------------- */
 #define ST                ((volatile uint32_t *)(TD_SCRATCH + 0x000u))
 #define MENU              ((volatile uint32_t *)(TD_SCRATCH + 0x020u))
