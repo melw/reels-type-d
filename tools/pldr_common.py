@@ -177,7 +177,7 @@ def compile_card(bld, defines=()):
     if sym.get('_entry') != RELOC + 0x100:
         die('_entry not at %#x' % (RELOC + 0x100))
     # k0/k1 audit (the exception handler clobbers them): code only, the tables follow it
-    data = [v for k, v in sym.items() if k.startswith(('sg_', 'base_', 'sig_', 'run_', 'pool', 'fam_')) and v >= RELOC]
+    data = [v for k, v in sym.items() if k.startswith(('sg_', 'base_', 'sig_', 'run_', 'pool', 'fam_', 'mod_')) and v >= RELOC]
     dis = _sh("mipsel-linux-gnu-objdump -d --stop-address=0x%x '%s/pldr.elf'" % (min(data), b))
     insns = [l.split('\t', 2)[-1] for l in dis.splitlines() if l.count('\t') >= 2]
     if not insns or any(('k0' in s or 'k1' in s) for s in insns):

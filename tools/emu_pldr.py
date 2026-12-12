@@ -166,10 +166,24 @@ def same(label, uc, want):
         raise SystemExit('FAIL %s: %d words differ, first %s' % (label, len(d), [hex(x) for x in d[:6]]))
 
 
+def check_mod(uc, spec):
+    """Runtime placement: the loader must copy the blob to its high-RAM address before handoff."""
+    if not spec:
+        return
+    path, addr = spec.rsplit('@', 1)
+    blob = open(path, 'rb').read()
+    got = bytes(uc.mem_read(p(int(addr, 16)), len(blob)))
+    if got != blob:
+        d = [i for i in range(0, len(got), 4) if got[i:i + 4] != blob[i:i + 4]]
+        raise SystemExit('FAIL mod: %d words differ/missing at %s, first %s'
+                         % (len(d), addr, [hex(x) for x in d[:6]]))
+    print('emu OK  runtime blob copied to %s (%d bytes)' % (addr, len(blob)))
+
+
 def main():
     stub = open(sys.argv[1], 'rb').read()
     dump = open(sys.argv[2], 'rb').read()
-    opt = dict(x.split('=', 1) for x in sys.argv[3:] if x.split('=', 1)[0] in ('halt', 'sg', 'unknown', 'unknown_scr', 'own'))
+    opt = dict(x.split('=', 1) for x in sys.argv[3:] if x.split('=', 1)[0] in ('halt', 'sg', 'unknown', 'unknown_scr', 'own', 'mod'))
     cases = [x.split('=') for x in sys.argv[3:] if x.split('=', 1)[0] not in opt]
     halt_addr = int(opt['halt'], 16)
     sg = pickle.load(open(opt['sg'], 'rb'))
@@ -182,6 +196,7 @@ def main():
         if not st['done']:
             raise SystemExit('FAIL %s: did not start the firmware, calls=%s' % (name, st['calls']))
         same(name, uc, expect(open(exp_path, 'rb').read()))
+        check_mod(uc, opt.get('mod'))
         if st['treads'] or st['en_writes']:
             raise SystemExit('FAIL %s: paused or touched the timer although known' % name)
         print('emu OK  %-7s -> expected image, firmware started' % name); n += 1
@@ -211,6 +226,7 @@ def main():
         if set(st['cmds']) != {3} or len(st['dma']) != 2:
             raise SystemExit('FAIL own %s: commands %s dma %s' % (name, st['cmds'], st['dma']))
         same('own ' + name, uc, expect(open(exp_path, 'rb').read()))
+        check_mod(uc, opt.get('mod'))
         print('emu OK  other bootloader, %-7s -> own READ (0x03 only, %d DMA), own unpack + check, started' % (name, len(st['dma']))); n += 1
 
     bad = bytearray(open(own[0][1], 'rb').read())        # another bootloader + bad flash data -> must stop
