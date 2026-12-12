@@ -77,7 +77,7 @@ def j(target):
     return 0x08000000 | ((target >> 2) & 0x03FFFFFF)
 
 
-def splice(img, placed, scratch_base):
+def splice(img, placed, limit):
     """Place the linked sections at their VMA file offsets and return the end address.
 
     The target's free-space map is the contract: every byte we overwrite must be unused. The existing
@@ -90,10 +90,10 @@ def splice(img, placed, scratch_base):
         img[off:off + len(body)] = body
         print(f"placed {nm}: {len(body)} bytes @ 0x{addr:08x}")
     code_end = max(addr + len(body) for nm, addr, body in placed)
-    if scratch_base is not None and code_end > scratch_base:
-        die(f"code+rodata end 0x{code_end:08x} overran the scratch base 0x{scratch_base:08x} -- move scratch up")
-    if scratch_base is not None:
-        print(f"code+rodata end 0x{code_end:08x} ({scratch_base - code_end} B headroom below scratch)")
+    if limit is not None and code_end > limit:
+        die(f"code+rodata end 0x{code_end:08x} overran the placement limit 0x{limit:08x} -- move it up")
+    if limit is not None:
+        print(f"code+rodata end 0x{code_end:08x} ({limit - code_end} B headroom)")
     return code_end
 
 

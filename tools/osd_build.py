@@ -95,7 +95,10 @@ def main():
             open(mod_blob, "wb").write(blob)
             print(f"runtime mod: {len(blob)} bytes @ 0x{runtime:08x} -> {mod_blob}")
         else:
-            common.splice(img, placed, target.SCRATCH_BASE)
+            # CODE_LIMIT (when present) is the end of the code cave; SCRATCH_BASE is only the
+            # scratch address, which may sit in a different hole (e.g. the stock-base slot 1).
+            limit = getattr(target, "CODE_LIMIT", target.SCRATCH_BASE)
+            common.splice(img, placed, limit)
         common.audit_k0k1(placed)
         if opts["nohooks"] == "1":
             syms = {}

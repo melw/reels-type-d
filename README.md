@@ -11,8 +11,8 @@ image yet. The released feature set and flashing instructions below are Type D u
 
 The `type-d-stock` target builds the same mod on **Kodak's own factory `.302` image** instead of
 videodoctor's base. It needs no forum firmware, keeps the stock native 1728×1296 encode table, and is
-a flashable image; its first build has passed the card-loader emulator tests but has not run on a
-device yet.
+a flashable image. Its first build ran on a device; the current build moves scratch into the freed
+splash slot and keeps the Kodak logo at near-stock quality (see the target README).
 
 It builds on the work of **videodoctor** (the Type D base firmware: 1600×1200, 18 fps, working auto
 exposure) and **0dan0** (the original Type A/B/C mods, the menu approach and the font). This repo
