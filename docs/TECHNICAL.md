@@ -1,7 +1,9 @@
 # Technical notes
 
 Everything here refers to videodoctor's Type D base, unpacked `vd-FWDV280-D.rbn` (SHA256
-`90d2abb6…b199c6`). The addresses are specific to that image.
+`90d2abb6…b199c6`). The addresses are specific to that image. The `.401`/Type E line has its own base,
+address map and patch table under [`../targets/type_e/`](../targets/type_e/); do not reuse these addresses
+there.
 
 ## Platform basics
 

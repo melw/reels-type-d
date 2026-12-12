@@ -96,6 +96,12 @@ them where `bases.txt` says:
 | `fw270`, `fw280`, `fw292` | `pldr\bases\fw<N>.BIN` | the release posts in the forum thread, or rebuild from the release commit with the command in [CHANGELOG.md](../docs/CHANGELOG.md) |
 | `fw271`, `fw272` | `pldr\bases\fw<N>.BIN` | the release posts in the forum thread |
 | `0dan0A` … `0dan0D` | `pldr\bases\0dan0<X>.BIN` | 0dan0's latest Type A/B/C/D builds ([github.com/0dan0/4reels](https://github.com/0dan0/4reels)) |
+| `stockE` | `targets/type_e/base/stock-401.BIN` | Kodak's stock G3026 `.401` update (unpacked base: `stock-401.rbn`) |
+
+Type E is also a patch base. Unlike the Type D builds, its mod has no space in the image: the Type E
+`build.py --card` output embeds a `mod.bin` that the loader copies to high RAM (`0x87100000`) and
+patches the hook sites in RAM. That loader only applies to a Type E target, so it is filtered out of a
+Type D card build (and vice versa) by the unpacked-size check.
 
 A missing file is skipped with a warning. For the patch-loader, that means units with that firmware boot
 unpatched. A file with the wrong SHA256 stops the build. Keep the order of the lines, because the probe's

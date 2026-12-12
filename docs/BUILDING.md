@@ -21,6 +21,39 @@ pip install numpy                    # only for -Card and the type probe
 pip install unicorn                  # only for the emulator test (-Dump)
 ```
 
+## Targets
+
+`build.py --target <name>` selects the firmware line. The default is `type-d`, so existing commands are
+unchanged.
+
+| target | firmware | status |
+|---|---|---|
+| `type-d` | videodoctor's `.302`/`.303` base | released reference; full mod |
+| `type-e` | stock G3026 `.401` | splash-only full image works; the mod builds for high-RAM runtime placement and is emitted as a card loader (see [../targets/type_e/docs/PLACEMENT.md](../targets/type_e/docs/PLACEMENT.md)) |
+
+Type E splash-only test image (reproduces the 2026-12-09 G3026 repack byte-for-byte, and is flashable):
+
+```bash
+python3 build.py --target type-e --build 1 --no-mod --card
+```
+
+That writes `out/type-e/build-1/FWDV280.BIN` and `FW96658T.BIN`. The base is extracted from the G3026 dump
+with `tools/extract_base.py`; see [../targets/type_e/base/README.md](../targets/type_e/base/README.md).
+
+Type E mod test (runtime placement, **not flashable**):
+
+```bash
+python3 build.py --target type-e --build 2 --card --dump <g3026-dump.bin>
+```
+
+`.401` has no proven code cave, so a mod build links to high RAM at `0x87100000`. The card loader copies
+the mod blob there, zeroes a scratch block at `0x87140000` (settings are not persistent in this first test),
+patches the hook sites in RAM, and starts the installed firmware. `--card` is implied for a runtime build.
+The output directory gets `FW96658T.BIN` plus a `vd-osd-hooks.bcl` hook image for inspection; **no
+`FWDV280.BIN` is staged**, because flashing that image would crash the unit. Manifest fields mark this:
+`Flashable=no`, `CardMode=runtime`, `ModLoad=`, `ModScratch=`, `ModScratchLen=`, and
+`HookImageSHA256=` instead of `FirmwareSHA256=`.
+
 ## Build
 
 Cross-platform (`build.py`, Linux or Windows+WSL, pure-Python packing via `tools/ntk.py` + `tools/bcl_lz.py`):
