@@ -9,10 +9,15 @@ repo. The splash-only test image works, and the OSD/menu port now builds. Becaus
 code cave, the Type E mod runs from high RAM through the card loader for now; it is not a flashable
 image yet. The released feature set and flashing instructions below are Type D until that changes.
 
+The `type-d-stock` target builds the same mod on **Kodak's own factory `.302` image** instead of
+videodoctor's base. It needs no forum firmware, keeps the stock native 1728×1296 encode table, and is
+a flashable image; its first build has passed the card-loader emulator tests but has not run on a
+device yet.
+
 It builds on the work of **videodoctor** (the Type D base firmware: 1600×1200, 18 fps, working auto
 exposure) and **0dan0** (the original Type A/B/C mods, the menu approach and the font). This repo
 contains only our source, the build scripts and the documentation. **It contains no firmware binaries.**
-You supply videodoctor's base yourself, and the build checks it by SHA256.
+You supply the chosen base yourself, and the build checks it by SHA256.
 
 > **Not affiliated with Kodak.** Flashing custom firmware is at your own risk. Test on a throwaway reel
 > before trusting it with film you can't replace.
@@ -49,6 +54,9 @@ sudo apt install gcc-mipsel-linux-gnu binutils-mipsel-linux-gnu python3-pil pyth
 python3 build.py --build <N>                 # -> out/build-<N>/FWDV280.BIN   (<N> = number shown on screen)
 python3 build.py --build <N> --card          # also build FW96658T.BIN (runs from the card, no flashing)
 
+# Type D on Kodak's factory .302 base (flashable, native 1728x1296)
+python3 build.py --target type-d-stock --build <N>
+
 # Type E (.401, G3026) splash-only test image (flashable full image)
 python3 build.py --target type-e --build 1 --no-mod --card
 
@@ -72,7 +80,7 @@ are in its [CHANGELOG](docs/CHANGELOG.md) entry.
 ```
 src/osdmenu.c        the whole mod (C + a few small asm stubs)
 src/font_data.h      7x12 bitmap font (from 0dan0's project)
-targets/             one module per firmware line (type-d, type-e): base hash, addresses, patches, splash
+targets/             one module per firmware line (type-d, type-d-stock, type-e): base hash, addresses, patches, splash
 tools/fonts/         Courier Prime for the boot splash (SIL Open Font License)
 tools/osd_build.py   target-aware splice/patch engine (each patch asserts the original instruction first)
 tools/extract_base.py make a target base from a flash dump or a packed update file
@@ -88,7 +96,7 @@ pldr/                the card programs' source (pldr.c for the patch-loader/prob
 build.py             cross-platform build (Linux & Windows/WSL): compile -> splice -> Python pack -> stage [--card]
 build.ps1            Windows PowerShell build (uses bin/*.exe for legacy byte-identical release rebuilds)
 deploy.ps1           copy a build to an SD card (to flash, or -Card to run from the card)
-base/                videodoctor's base firmware goes here (not committed)
+base/                target base firmware goes here (not committed; type-d-stock uses targets/type_d_stock/base/)
 bin/                 the two Novatek packing tools go here (not committed)
 docs/                user guide, card tools, building, technical notes, changelog
 ```

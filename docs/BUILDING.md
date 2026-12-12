@@ -8,6 +8,7 @@
 | MIPS cross-toolchain | `gcc-mipsel-linux-gnu` + `binutils-mipsel-linux-gnu` (tested: Ubuntu 24.04 `mipsel-linux-gnu-gcc` 12.4; on newer Ubuntu without `gcc-mipsel-linux-gnu`, an Ubuntu 24.04 `distrobox` works) |
 | Python 3 | with Pillow (`python3-pil` / `pip install pillow`) for the boot splash; for `--card` / `-Card` and the type probe also `numpy`; for `--dump` / `-Dump` also `unicorn` |
 | `base/FWDV280.BIN` | videodoctor's Type D release, see [../base/README.md](../base/README.md) |
+| stock `.302` app | only for `--target type-d-stock`, see [../targets/type_d_stock/base/README.md](../targets/type_d_stock/base/README.md) |
 | `bin/ntkcalcVS.exe`, `bin/bfc4ntkVS.exe` | only needed for `build.ps1` / `--legacy-pack` (byte-identical historical `.BIN` rebuilds), see [../bin/README.md](../bin/README.md) |
 
 Toolchain, once:
@@ -29,7 +30,20 @@ unchanged.
 | target | firmware | status |
 |---|---|---|
 | `type-d` | videodoctor's `.302`/`.303` base | released reference; full mod |
+| `type-d-stock` | Kodak's factory `.302` (`KAYG23.302`) | flashable image, native 1728×1296 only; not device-tested yet |
 | `type-e` | stock G3026 `.401` | splash-only full image works; the mod builds for high-RAM runtime placement and is emitted as a card loader (see [../targets/type_e/docs/PLACEMENT.md](../targets/type_e/docs/PLACEMENT.md)) |
+
+Type D on Kodak's stock `.302` base (flashable; no videodoctor dependency):
+
+```bash
+python3 build.py --target type-d-stock --build 1 --date 2026-12-12
+```
+
+It builds **native 1728×1296** (the stock encode table), links the mod into the second boot-splash
+slot after a 2-byte dedupe, and moves the scratch state to high RAM (`0x87140000`). The base is
+extracted from `pldr/bases/stockD.BIN` or a stock `.302` dump; see
+[../targets/type_d_stock/base/README.md](../targets/type_d_stock/base/README.md). `--resolution std`
+is rejected: 1600×1200 needs the videodoctor crop clamp ported.
 
 Type E splash-only test image (reproduces the 2026-12-09 G3026 repack byte-for-byte, and is flashable):
 
@@ -76,7 +90,8 @@ If PowerShell refuses to run scripts:
 What it does:
 
 0. The first time only, it unpacks `base\FWDV280.BIN` to `base\vd-FWDV280-D.rbn`.
-1. Compiles and links `src\osdmenu.c` in WSL, at `0x8034116c`, into free space in the base.
+1. Compiles and links `src\osdmenu.c` in WSL at the target's link address, into free space in the base
+   (`type-d`: `0x8034116c` in the vd hole; `type-d-stock`: `0x803370E8` in the deduped splash slot).
 2. Runs `tools\osd_build.py`. This checks the base's SHA256, applies the constant patches, places the
    code and runs the `$k0/$k1` safety audit. It then installs the hooks. **Every patch first checks the
    original instruction is there**, so a wrong base fails here, not on the device.
@@ -105,14 +120,14 @@ hook: key callback (runtime) -> key_cb_hook (counts presses)
 | option | effect |
 |---|---|
 | `-Build N` | **required**. The number shown on screen as `FW N`. Use a new number for every build you flash |
-| `-Resolution native` | 1728×1296, the whole film gate including sprocket holes. Default `std` = 1600×1200 cropped to the picture |
+| `-Resolution native` | 1728×1296, the whole film gate including sprocket holes. Default for `type-d` is `std` = 1600×1200 cropped to the picture; `type-d-stock` defaults to `native` and rejects `std` for now |
 | `-Drive E` | also copy the result to the FAT32 SD card in `E:` (runs `deploy.ps1`) |
 | `-NoHooks` | diagnostic: constant patches only, none of the mod's code ever runs. No OSD. |
 | `-Bitrate x1\|x2\|x4` | only with `-NoHooks`: static bitrate, because there's no menu |
 | `-Date YYYY-MM-DD` | the build date on the boot splash. Default: today. Pass a release's date to rebuild it byte-identically |
 | `-Card` | also build `FW96658T.BIN`, the patch-loader: runs from the SD card, never flashes. See [Run from the card](#run-from-the-card-no-flashing) |
 | `-Dump file` | with `-Card`: test the patch-loader in an emulator against a flash dump first (needs `pip install unicorn`) |
-| `-NoSplash` | keep the original "Type D - WIP" boot splash. By default the splash shows a feature summary with `Vers: FW N Type D` and the build date, which tells you which file was flashed even if the mod itself doesn't start. It is drawn with Courier Prime from `tools/fonts/` (SIL Open Font License, see `tools/fonts/OFL.txt`) |
+| `-NoSplash` | keep the target's original start-up image (`type-d`: videodoctor's "Type D - WIP"; `type-d-stock`: the Kodak logo). By default the splash shows a feature summary with `Vers: FW N Type D` and the build date, which tells you which file was flashed even if the mod itself doesn't start. It is drawn with Courier Prime from `tools/fonts/` (SIL Open Font License, see `tools/fonts/OFL.txt`) |
 
 ### Reproducibility check
 

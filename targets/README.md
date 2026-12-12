@@ -11,7 +11,13 @@ One module per firmware line. The shared C code and tools live outside this dire
 | target | family | base | status |
 |---|---|---|---|
 | `type_d.py` | Type D (`.302`/`.303`/`.304` line) | videodoctor's `FWDV280.BIN` | released reference |
+| `type_d_stock.py` | Type D factory `.302` (`KAYG23.302`) | Kodak's stock `FWDV280.BIN` | first build: flashable image, native 1728x1296 only; not device-tested |
 | `type_e.py` | Type E (`.401`) | stock G3026 `.401` | splash-only full image works; full mod builds for high-RAM runtime placement |
+
+Type D stock placement notes: [`type_d_stock/base/README.md`](type_d_stock/base/README.md). The mod links
+into the deduped second boot-splash slot at `0x803370E8` and uses high-RAM scratch
+(`0x87140000`, see [`type_d_stock_cfg.h`](type_d_stock_cfg.h)). It builds the stock native
+1728x1296 size; `std` needs the vd crop clamp ported.
 
 Type E placement notes: [`type_e/docs/PLACEMENT.md`](type_e/docs/PLACEMENT.md). The `.401` image has no
 proven 11 KB code cave; the Type D hole is occupied by `.401` resources, and the large zero runs are asset

@@ -14,6 +14,7 @@ Examples:
   python3 build.py --target type-e --build 1 --no-mod             # Type E splash-only test image
   python3 build.py --target type-e --build 1 --no-mod --card      # ...also stage FW96658T.BIN
   python3 build.py --target type-e --build 2 --card --dump x.bin  # Type E mod, high-RAM runtime loader
+  python3 build.py --target type-d-stock --build 1                # Type D on Kodak's stock .302 base
 """
 import argparse
 import datetime
@@ -95,9 +96,10 @@ def linker_flags(target):
 
 def main():
     ap = argparse.ArgumentParser(description='Build a Kodak Reels firmware mod for one target.')
-    ap.add_argument('--target', default='type-d', help="target module, e.g. type-d or type-e (default: type-d)")
+    ap.add_argument('--target', default='type-d', help="target module, e.g. type-d, type-d-stock or type-e (default: type-d)")
     ap.add_argument('--build', type=int, required=True, help='Build number shown on screen as FW <N>')
-    ap.add_argument('--resolution', choices=('std', 'native'), default='std')
+    ap.add_argument('--resolution', choices=('std', 'native'), default=None,
+                    help="encode size; the default is the target's DEFAULT_RES (std, or native for type-d-stock)")
     ap.add_argument('--bitrate', choices=('x1', 'x2', 'x4'), default='x4',
                     help='Static bitrate (only used with --no-hooks)')
     ap.add_argument('--no-mod', action='store_true',
@@ -107,7 +109,7 @@ def main():
     ap.add_argument('--date', default=datetime.date.today().isoformat(),
                     help='Splash build date YYYY-MM-DD (default: today)')
     ap.add_argument('--card', action='store_true',
-                    help='Also stage a card file (patch-loader for type-d; full image for a type-e --no-mod build, runtime loader for a type-e mod build)')
+                    help='Also stage a card file (patch-loader for type-d/type-d-stock; full image for a type-e --no-mod build, runtime loader for a type-e mod build)')
     ap.add_argument('--dump', default='', help='With --card on a patch-loader target: emulator test against this SPI flash dump')
     ap.add_argument('--out', default='', help='Output directory (default: out/<target>/build-<N>)')
     ap.add_argument('--legacy-pack', action='store_true',
@@ -118,6 +120,7 @@ def main():
         die('--date must be YYYY-MM-DD')
 
     target = load_target(a.target)
+    res = a.resolution or getattr(target, 'DEFAULT_RES', 'std')
     no_mod = a.no_mod
     runtime = not no_mod and getattr(target, 'RUNTIME_LOAD', None) is not None
     if runtime and target.CARD_MODE != 'full-image':
@@ -163,7 +166,7 @@ def main():
     env['KODAK_OUT'] = os.path.join(bld, 'vd-osd.rbn')
     env['KODAK_MOD_BLOB'] = os.path.join(bld, 'mod.bin')
     env['KODAK_NO_MOD'] = '1' if no_mod else '0'
-    env['KODAK_RES'] = a.resolution
+    env['KODAK_RES'] = res
     env['KODAK_BR'] = a.bitrate
     env['KODAK_NOHOOKS'] = '1' if a.no_hooks else '0'
     env['KODAK_BUILD'] = str(a.build)
@@ -226,7 +229,7 @@ def main():
     manifest_lines = [
         f'Target={target.NAME}',
         f'Build={a.build}',
-        f'Resolution={a.resolution}',
+        f'Resolution={res}',
         f'NoMod={no_mod}',
         f'NoHooks={a.no_hooks}',
         f'Splash={splash}',

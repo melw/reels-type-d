@@ -32,7 +32,8 @@ at build time and never produces firmware that hangs at boot.
 
 Other base firmware will **not** work as is:
 
-- **Stock Kodak Type D firmware**: different code layout, no 1600×1200 setup.
+- **Stock Kodak Type D firmware**: its own target, `type-d-stock` (native 1728×1296, mod in the
+  deduped boot-splash slot). The videodoctor `type-d` target still will not build against it as is.
 - **0dan0's `fw/FWDV280-D.rbn`**: the shared memory map is the same, but it has a different hook
   layer, and that layer freezes at boot on Type D.
 

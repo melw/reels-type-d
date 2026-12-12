@@ -48,7 +48,7 @@ def main():
     mod_blob = os.environ.get("KODAK_MOD_BLOB", os.path.join(ROOT, "build", target.BUILD_SUBDIR, "mod.bin"))
 
     opts = {
-        "res": os.environ.get("KODAK_RES", "std"),
+        "res": os.environ.get("KODAK_RES") or getattr(target, "DEFAULT_RES", "std"),
         "br": os.environ.get("KODAK_BR", "x4"),
         "nohooks": os.environ.get("KODAK_NOHOOKS", "0"),
         "no_mod": os.environ.get("KODAK_NO_MOD", "0"),
