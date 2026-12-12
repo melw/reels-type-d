@@ -1,0 +1,111 @@
+/* Type E (`.401` G3026) address map for src/osdmenu.c.
+ *
+ * Included with `-include` by build.py only for the Type E target. Every value here was derived
+ * from the `.401` image by instruction-shape/function alignment against Type D, then checked
+ * against the stock words at the hook sites (see targets/type_e/docs/ADDRESSES.md).
+ *
+ * Layout: the mod is intended to run from high RAM via the card loader, so the scratch state also
+ * lives in high RAM and the "NVM" settings are non-persistent for the first test. Move them to the
+ * real settings struct once the runtime test proves the hooks.
+ */
+#ifndef KODAK_TYPE_E_CFG_H
+#define KODAK_TYPE_E_CFG_H
+
+#include <stdint.h>
+
+/* ---- runtime layout (card-loader test) ---------------------------------------------------- */
+#define TE_CODE_BASE   0x87100000u   /* mod .text/.rodata, copied here by the loader */
+#define TE_SCRATCH     0x87140000u   /* scratch state + temporary (non-persistent) settings */
+
+/* ---- stock globals (`.401`) --------------------------------------------------------------- */
+#define BTN_CODE          0xA0E8A9B0u
+#define BTN_HOLD          0xA0E8A9BCu
+
+#define WB_R              0x80F8F93Cu
+#define WB_G              0x80F8F940u
+#define WB_B              0x80F8F944u
+#define WB_R2             0x80F8F948u
+#define WB_G2             0x80F8F94Cu
+#define WB_B2             0x80F8F950u
+
+#define AE_FLAGS          0x80F8163Cu
+#define AE_CUR_EXP        0x80F81764u
+#define AE_MODE           0x80F8176Cu
+#define AE_GAIN_ADDR      0x80F81778u
+#define EXP_ADDR          0x80F81774u
+
+#define RES_W_ADDR        0x80DDB8F0u
+#define RES_H_ADDR        0x80DDB8F4u
+#define CTX_ADDR          0x80E966BCu
+#define MOVIE_STATE_ADDR  0x80E09804u
+#define DISP_HANDLE_ADDR  0x80E07FD0u
+
+#define FA_TYPE           0x80E09104u
+#define FA_PARAMS         0x80E0911Cu
+#define KEY_CB            0x80E8A9C0u
+
+#define SETDATE_ADDR      0x80069EA0u
+#define FULL_STOP_ADDR    0x801203BCu
+#define MOTOR_STOP_ADDR   0x80DDB848u
+
+/* ---- scratch state (same offsets as Type D, based at TE_SCRATCH) -------------------------- */
+#define ST                ((volatile uint32_t *)(TE_SCRATCH + 0x000u))
+#define MENU              ((volatile uint32_t *)(TE_SCRATCH + 0x020u))
+#define FPS_VAL_ADDR      (TE_SCRATCH + 0x100u)
+#define BLK_ARMED         (TE_SCRATCH + 0x300u)
+#define BLK_COUNT         (TE_SCRATCH + 0x304u)
+#define BLK_DONE          (TE_SCRATCH + 0x308u)
+#define QPMIN_ADDR        (TE_SCRATCH + 0x310u)
+#define SZMAX_ADDR        (TE_SCRATCH + 0x328u)
+#define CUMB_ADDR         (TE_SCRATCH + 0x32cu)
+#define QPRAW_ADDR        (TE_SCRATCH + 0x330u)
+#define SEED_ADDR         (TE_SCRATCH + 0x334u)
+#define QPFLOOR_ADDR      (TE_SCRATCH + 0x338u)
+#define BR_VAL_ADDR       (TE_SCRATCH + 0x33cu)
+#define SENT_ADDR         (TE_SCRATCH + 0x340u)
+#define CNT_T_ADDR        (TE_SCRATCH + 0x344u)
+#define CNT_E_ADDR        (TE_SCRATCH + 0x348u)
+#define GAPMAX_ADDR       (TE_SCRATCH + 0x34cu)
+#define TICKS_ADDR        (TE_SCRATCH + 0x350u)
+#define CNT_C_ADDR        (TE_SCRATCH + 0x354u)
+#define ZREAPPLY          (TE_SCRATCH + 0x360u)
+#define DG_CALLS          (TE_SCRATCH + 0x368u)
+#define DG_CPT            (TE_SCRATCH + 0x36cu)
+#define DG_HCUR           (TE_SCRATCH + 0x370u)
+#define DG_HLAST          (TE_SCRATCH + 0x374u)
+#define KCB_ORIG          (TE_SCRATCH + 0x378u)
+#define KQ                ((volatile uint32_t *)(TE_SCRATCH + 0x380u))
+
+/* Temporary non-persistent "NVM": a dedicated block in scratch. The first runtime test does not
+ * touch the firmware's settings struct; the code's range checks make a cold block fall back to
+ * the defaults. The real `.401` settings struct maps to 0x80E09F84 (Type D 0x80E0ADA4 - 0xE20),
+ * but which words are free there is not proven yet. */
+#define NVM_R             (TE_SCRATCH + 0x400u)
+#define NVM_G             (TE_SCRATCH + 0x404u)
+#define NVM_B             (TE_SCRATCH + 0x408u)
+#define NVM_YEAR          (TE_SCRATCH + 0x40cu)
+#define NVM_MON           (TE_SCRATCH + 0x410u)
+#define NVM_DAY           (TE_SCRATCH + 0x414u)
+#define NVM_FPSN          (TE_SCRATCH + 0x418u)
+#define NVM_AST           (TE_SCRATCH + 0x41cu)
+#define NVM_BR            (TE_SCRATCH + 0x420u)
+#define NVM_QPF           (TE_SCRATCH + 0x424u)
+#define NVM_AEXP          (TE_SCRATCH + 0x428u)
+#define NVM_AGAIN         (TE_SCRATCH + 0x42cu)
+
+/* ---- inline-asm fragments ---------------------------------------------------------------- */
+/* These are the `.401` equivalents of the Type D stubs. The bitrate/Qp return addresses are the
+ * instruction two words after the mapped hook site; the OnTimer trampoline reproduces `.401`'s
+ * `addiu sp,-0xf8` + delay-slot `move a3,a2` and resumes at 0x8011e364. */
+#define FPS_LOAD_ASM      "  lui   $7, 0x8714\n  lw    $7, 0x0100($7)\n"
+#define FPS_DEF_ASM       "0xea60"
+#define BR_LOAD_ASM       "  lui   $1, 0x8714\n  lw    $1, 0x033c($1)\n"
+#define BR_RET_ASM        "0x802405fc"
+#define QP_LOAD_ASM       "  lui   $3, 0x8714\n  lw    $3, 0x0338($3)\n"
+#define QP_RET_ASM        "0x802410e8"
+#define COMPOSE_LOAD_ASM  "  lui   $t9,0x8010\n  ori   $t9,$t9,0xc184\n"
+#define ONTIMER_FRAME_ASM "0xF8"
+#define ONTIMER_PRE_ASM   "  move  $7, $6\n"
+#define ONTIMER_RET_ASM   "0x8011e364"
+
+#endif /* KODAK_TYPE_E_CFG_H */

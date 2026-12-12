@@ -17,3 +17,4 @@ fw292   D     0x333948  patch  pldr/bases/fw292.BIN              3947460  c82aa2
 0dan0A  A     0x333f1c  probe  pldr/bases/0dan0A.BIN             3940440  fb2e9e2ecfd3622f826990a8bda213de01fdf5783dd885be3602cffddb955e08  0dan0 v7.7.0 (Type A)
 0dan0B  B     0x333f18  probe  pldr/bases/0dan0B.BIN             3940496  7f75f9946fc03a03b80b078cdce2d13799136eba844cd5480dc82a6f4eb5d455  0dan0 v7.7.0 (Type B)
 0dan0C  C     0x333f28  probe  pldr/bases/0dan0C.BIN             3939964  0293a16660d769937a2270c88f6b126a711e78b7faee24b23199faafaaae940c  0dan0 v7.7.1 (Type C)
+stockE  E     0x333780  patch  targets/type_e/base/stock-401.BIN  3995466  7ec822a72a3f8aa56e239632d308000574c91116b91bf4adba733ba05ce9b58f  Kodak stock .401 (G3026)

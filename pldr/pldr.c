@@ -22,6 +22,9 @@ typedef unsigned char u8;
 #include "sig.h"
 #include "bases.h"
 #include "splashgen.h"
+#ifdef MOD_BLOB
+#include "mod.h"
+#endif
 
 #define FW        ((volatile u32 *)0x80000000)
 #define BUF       ((u8 *)0x86000000)            /* compressed firmware (<= 4 MB) */
@@ -55,6 +58,18 @@ __attribute__((noinline, noreturn)) static void halt(void)   /* own function: th
     for (;;)
         ;
 }
+
+#ifdef MOD_BLOB
+static void load_mod(void)                     /* runtime placement: blob -> high RAM, clear scratch */
+{
+    volatile u32 *dst = (volatile u32 *)MOD_LOAD;
+    u32 i;
+    for (i = 0; i < MOD_WORDS; i++)
+        dst[i] = mod_data[i];
+    for (i = 0; i < MOD_SCRATCH_WORDS; i++)
+        ((volatile u32 *)MOD_SCRATCH)[i] = 0;
+}
+#endif
 
 static void cache_all(void)                    /* as stage 1: D write-back+invalidate, I invalidate, 16 KB */
 {
@@ -458,6 +473,10 @@ void pldr_main(void)
             TIMER_EN = 0;
         }
     }
+
+#ifdef MOD_BLOB
+    load_mod();                                /* runtime placement before the caches are flushed */
+#endif
 
     for (i = 0; i < 10; i++)                   /* 4. handoff block as a normal flash boot */
         FW[0x20 + i] = HANDOFF[i];
