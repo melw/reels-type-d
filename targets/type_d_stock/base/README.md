@@ -37,9 +37,10 @@ injected code/asset changes. On stock `.302`:
 - the combined info splash is re-encoded back into slot 1, so it must fit 14,240 B. A 4:2:0 encode of
   the flat yellow field keeps the text legible (the old 4:2:2 encode was the soft one). The firmware
   re-decodes slot 1 for the menu and the power-off screen, so it must stay a valid JPEG at runtime;
-- scratch therefore cannot live in either splash slot. It uses the high-RAM block at `0x87140000`;
-  the config header sets `SCRATCH_INIT`, and `osd_main` clears the block once because it is not part
-  of the firmware's zeroed BSS;
+- scratch therefore cannot live in either splash slot. It uses the in-image block at `0x80345000`
+  (the videodoctor base's scratch address, inside the unused Dnine calibration region), so the mod
+  stays in the cached image area; the build zeroes the block and `osd_main` clears it once
+  (`SCRATCH_INIT`);
 - the hidden Dnine calibration JPEG at `0x33A888` is **not** usable for the boot splash: pointing the
   boot selector there black-screens the device even with the stock Dnine content (2026-12-13);
 - settings use the real stock NVM words, so they persist across a power-cycle.
@@ -62,9 +63,16 @@ discarded.
 
 Build 9 returns to the booting build-7 layout: the info splash stays in slot 1 (now 4:2:0 for the
 sharper encode), slot 2 holds the mod, and scratch is back at high RAM `0x87140000` with
-`SCRATCH_INIT` to fix the uninitialised-block case. All 14 patch-loader emulator cases pass; device
-test pending. If the motor delay survives, move scratch to a known-free in-image region next — do not
-put it in a splash slot.
+`SCRATCH_INIT`. All 14 patch-loader emulator cases pass. On the device, build 9 fixed the splash and
+the power-off (clean exit), but the main-screen delay remained, so uninitialised scratch was not the
+cause.
+
+Build 10 moves scratch to the in-image block at `0x80345000` (the videodoctor base's scratch
+address, inside the unused Dnine region). That region is cached, unlike the high-RAM block, so the
+per-frame scratch reads no longer stall the live view. The build zeroes the 0x800 block and
+`SCRATCH_INIT` clears it again. **Device-confirmed:** build 10 boots fast, the motor and menu react
+instantly after the splash, and power-off is clean. The high-RAM `0x87140000` block was the source of
+the post-splash delay. This is the current layout.
 
 The A3026 `.303` (`KAZJ15.303`) and D0926 `.304` (`KAZM28.304`) factory images share the same
 code/asset layout but are different bases. They would each need their own target module and

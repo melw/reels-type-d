@@ -41,10 +41,10 @@ python3 build.py --target type-d-stock --build 1 --date 2026-12-12
 
 It builds **native 1728×1296** (the stock encode table), links the mod into the second boot-splash
 slot after a 2-byte dedupe, and re-encodes the combined info splash into the first splash slot
-(4:2:0, 14,240 B budget) so the runtime re-decode of that slot stays valid. Scratch stays in the
-high-RAM block (`0x87140000`, cleared once by `SCRATCH_INIT`); the Dnine cave is not usable for the
-boot splash (it black-screens the device). The base is extracted from `pldr/bases/stockD.BIN` or a
-stock `.302` dump; see
+(4:2:0, 14,240 B budget) so the runtime re-decode of that slot stays valid. Scratch uses the cached
+in-image block at `0x80345000` (the videodoctor base's address, inside the unused Dnine region), which
+the build zeroes and `SCRATCH_INIT` clears once; the Dnine cave is not usable for the boot splash (it
+black-screens the device). The base is extracted from `pldr/bases/stockD.BIN` or a stock `.302` dump; see
 [../targets/type_d_stock/base/README.md](../targets/type_d_stock/base/README.md). `--resolution std`
 is rejected: 1600×1200 needs the videodoctor crop clamp ported.
 

@@ -2,23 +2,26 @@
  *
  * Included with `-include` by build.py only for the type-d-stock target. The stock `.302` image is
  * the same firmware family as the videodoctor base, so every stock global (buttons, WB registers,
- * NVM settings struct, AE/encoder state) keeps the Type D defaults in osdmenu.c. Only the scratch
- * state moves: the stock image has no free 1 KB in-image hole, so the mod uses a high-RAM block.
+ * NVM settings struct, AE/encoder state) keeps the Type D defaults in osdmenu.c. Scratch uses the
+ * same in-image block the videodoctor base uses (`0x80345000`), which sits inside the unused Dnine
+ * calibration region. It is in the cached image area; the earlier high-RAM block (`0x87140000`) is
+ * the suspected cause of the post-splash delay.
  *
- * Scratch is not persistent: the block is cleared on the first `osd_main` call (SCRATCH_INIT) because
- * it is outside the firmware's zeroed BSS. The NVM settings are the real stock `.302` words.
+ * Scratch is not persistent: the build zeroes the block and `osd_main` clears it again on the first
+ * call (SCRATCH_INIT) because it is image data, not the firmware's zeroed BSS. The NVM settings are
+ * the real stock `.302` words.
  */
 #ifndef KODAK_TYPE_D_STOCK_CFG_H
 #define KODAK_TYPE_D_STOCK_CFG_H
 
 #include <stdint.h>
 
-/* High-RAM scratch block. The `.302` image ends at 0x80E07F8C; 0x87140000 is not referenced by
- * any pointer/constant in the stock image. This is the same choice the Type E runtime test uses.
- * It cannot live in a splash slot: the firmware re-decodes the slot for the menu and power-off. */
-#define TD_SCRATCH        0x87140000u
+/* In-image scratch block, the Type D default address. `type_d_stock.py` zeroes 0x800 bytes here in
+ * the image and the loader patches the installed flash image to match. The stock bytes at this
+ * address are part of the Dnine calibration JPEG, which normal boot never decodes. */
+#define TD_SCRATCH        0x80345000u
 
-/* Clear the block on the first osd_main call; it is not part of the firmware's zeroed BSS. */
+/* Clear the block on the first osd_main call as well; it is image data, not zeroed BSS. */
 #define SCRATCH_INIT      1
 
 /* ---- scratch state (same offsets as the Type D defaults) ---------------------------------- */
@@ -50,10 +53,10 @@
 #define KQ                ((volatile uint32_t *)(TD_SCRATCH + 0x380u))
 
 /* Inline-asm fragments that name the scratch addresses. The Type D defaults encode 0x8034xxxx;
- * these encode the high-RAM base. The return addresses are unchanged (same stock code). */
-#define FPS_LOAD_ASM      "  lui   $7, 0x8714\n  lw    $7, 0x0100($7)\n"
-#define BR_LOAD_ASM       "  lui   $1, 0x8714\n  lw    $1, 0x033c($1)\n"
-#define QP_LOAD_ASM       "  lui   $3, 0x8714\n  lw    $3, 0x0338($3)\n"
+ * these encode the in-image base. The return addresses are unchanged (same stock code). */
+#define FPS_LOAD_ASM      "  lui   $7, 0x8034\n  lw    $7, 0x5100($7)\n"
+#define BR_LOAD_ASM       "  lui   $1, 0x8034\n  lw    $1, 0x533c($1)\n"
+#define QP_LOAD_ASM       "  lui   $3, 0x8034\n  lw    $3, 0x5338($3)\n"
 
 /* NVM_* are deliberately NOT overridden: the stock `.302` settings struct is present and
  * persistent, so WB/date/fps/bitrate/Qp/exposure settings survive a power-cycle like Type D. */

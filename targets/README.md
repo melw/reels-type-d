@@ -16,7 +16,7 @@ One module per firmware line. The shared C code and tools live outside this dire
 
 Type D stock placement notes: [`type_d_stock/base/README.md`](type_d_stock/base/README.md). The mod links
 into the deduped second boot-splash slot at `0x803370E8`; the combined info splash is re-encoded into
-the first slot (`0x80333948`, 14,240 B) and scratch stays in high RAM (`0x87140000`, see
+the first slot (`0x80333948`, 14,240 B) and scratch uses the in-image block at `0x80345000` (see
 [`type_d_stock_cfg.h`](type_d_stock_cfg.h)). The Dnine cave is not usable for the boot splash. It builds the
 stock native 1728x1296 size; `std` needs the vd crop clamp ported.
 

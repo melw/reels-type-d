@@ -13,8 +13,9 @@ The info splash is re-encoded into slot 1, so it must fit 14,240 B. That is tigh
 alone is 14,239 B), but a 4:2:0 encode of the flat Kodak-yellow field keeps the text legible; the
 old 4:2:2 encode was the visibly soft one. Slot 2 is the code cave. Scratch cannot live in a splash
 slot: the firmware re-decodes slot 1 for the menu and the power-off screen, so clearing it corrupts
-those screens. It therefore stays in the high-RAM block (`0x87140000`), which `osd_main` clears once
-on the first call (`SCRATCH_INIT`) because it is not part of the zeroed BSS.
+those screens. It uses the in-image block at `0x80345000` (the videodoctor base's scratch address,
+inside the unused Dnine calibration region) so the mod stays in the cached image area; the build
+zeroes the block and `osd_main` clears it once (`SCRATCH_INIT`).
 
 A larger splash would need slot 1 + slot 2 (24,384 B, contiguous) and the mod moved out of slot 2;
 the Dnine cave at `0x33A888` is not usable for the boot splash (repointing the boot selector there
@@ -24,8 +25,10 @@ Resolution: the stock `.302` table is already native 1728x1296. `std` (1600x1200
 base's centred crop clamp ported, so this target accepts `native` only for now.
 
 Status: build 7 booted on a device but had a soft splash and a post-splash init delay; build 8
-(Dnine-cave splash, scratch in slot 1) black-screened. This layout returns to the booting build-7
-arrangement, keeps the `SCRATCH_INIT` fix, and uses the sharper 4:2:0 encode. Device test pending.
+(Dnine-cave splash, scratch in slot 1) black-screened; build 9 fixed the splash and clean shutdown
+but kept the delay with high-RAM scratch; build 10 moved scratch to the cached in-image block and is
+device-confirmed fast (instant motor/menu after the splash, clean power-off). This is the current
+layout.
 """
 import hashlib
 import io
@@ -44,10 +47,12 @@ BASE_SHA256 = "63c1dfc1c97d4e80a95905529aa3ea747c22e3c921821bc4fecebf4859b5f461"
 # slot, then this target clears it so `common.splice` can place the mod there.
 TEXT_ADDR = 0x803370e8
 ENTRY = 0x803370e8
-# Scratch stays in high RAM: the firmware re-decodes the splash slots after boot (menu, power-off),
-# so a splash slot cannot double as scratch. `SCRATCH_INIT` clears this block on the first osd_main.
-SCRATCH_BASE = 0x87140000
+# Scratch uses the videodoctor base's in-image block (`0x80345000`), inside the unused Dnine
+# calibration region: cached, so the per-frame scratch reads do not pay the high-RAM penalty that
+# build 9 still showed. It cannot be a splash slot (the firmware re-decodes slot 1 at runtime).
+SCRATCH_BASE = 0x80345000
 SCRATCH_LEN = 0x800
+SCRATCH_OFF = SCRATCH_BASE - 0x80000000
 # The mod is linked into splash slot 2; the slot ends at the Dnine notice.
 CODE_LIMIT = 0x8033A888
 CFG_HEADER = "targets/type_d_stock_cfg.h"
@@ -107,6 +112,11 @@ def constant_patches(img, opts):
     # Both size getters already return the 14,240 B slot size in the stock image; assert only.
     for off in (0x125cf4, 0x125d14):
         common.patch(img, off, 0x240237a0, 0x240237a0, "splash size getter")    # li v0,0x37a0
+
+    # Zero the in-image scratch block so it is clean even if OnTimer runs before the first osd_main.
+    # The stock bytes here are part of the Dnine calibration JPEG, which normal boot never decodes.
+    img[SCRATCH_OFF:SCRATCH_OFF + SCRATCH_LEN] = bytes(SCRATCH_LEN)
+    print(f"scratch: cleared {SCRATCH_LEN} B at 0x{SCRATCH_BASE:08x} (unused Dnine region)")
 
 
 def splash(img, opts):
