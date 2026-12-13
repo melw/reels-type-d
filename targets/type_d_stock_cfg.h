@@ -4,8 +4,8 @@
  * the same firmware family as the videodoctor base, so every stock global (buttons, WB registers,
  * NVM settings struct, AE/encoder state) keeps the Type D defaults in osdmenu.c. Scratch uses the
  * same in-image block the videodoctor base uses (`0x80345000`), which sits inside the unused Dnine
- * calibration region. It is in the cached image area; the earlier high-RAM block (`0x87140000`) is
- * the suspected cause of the post-splash delay.
+ * calibration region. It is in the cached image area; the earlier high-RAM block (`0x87140000`) was
+ * device-confirmed as the cause of the post-splash delay.
  *
  * Scratch is not persistent: the build zeroes the block and `osd_main` clears it again on the first
  * call (SCRATCH_INIT) because it is image data, not the firmware's zeroed BSS. The NVM settings are
