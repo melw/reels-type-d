@@ -11,13 +11,13 @@ One module per firmware line. The shared C code and tools live outside this dire
 | target | family | base | status |
 |---|---|---|---|
 | `type_d.py` | Type D (`.302`/`.303`/`.304` line) | videodoctor's `FWDV280.BIN` | released reference |
-| `type_d_stock.py` | Type D factory `.302` (`KAYG23.302`) | Kodak's stock `FWDV280.BIN` | flashable image, native 1728x1296 only; build 7 ran, build 8 fixes splash/scratch |
+| `type_d_stock.py` | Type D factory `.302` (`KAYG23.302`) | Kodak's stock `FWDV280.BIN` | flashable image, native 1728x1296 only; build 7 ran, build 8 black-screened, build 9 returns to the slot-1 splash layout |
 | `type_e.py` | Type E (`.401`) | stock G3026 `.401` | splash-only full image works; full mod builds for high-RAM runtime placement |
 
 Type D stock placement notes: [`type_d_stock/base/README.md`](type_d_stock/base/README.md). The mod links
-into the deduped second boot-splash slot at `0x803370E8`; the combined info splash lives in the Dnine
-calibration cave (`0x8033A888`) so the Kodak logo stays sharp, and the freed first slot
-(`0x80333948`, see [`type_d_stock_cfg.h`](type_d_stock_cfg.h)) holds the scratch state. It builds the
+into the deduped second boot-splash slot at `0x803370E8`; the combined info splash is re-encoded into
+the first slot (`0x80333948`, 14,240 B) and scratch stays in high RAM (`0x87140000`, see
+[`type_d_stock_cfg.h`](type_d_stock_cfg.h)). The Dnine cave is not usable for the boot splash. It builds the
 stock native 1728x1296 size; `std` needs the vd crop clamp ported.
 
 Type E placement notes: [`type_e/docs/PLACEMENT.md`](type_e/docs/PLACEMENT.md). The `.401` image has no

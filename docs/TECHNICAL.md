@@ -117,7 +117,9 @@ Constant patches (no code):
 in place. The bytes after it are free up to `0x8033A08C`. `osd_build.py` erases the old text, draws
 the info block with Courier Prime (`tools/fonts/`), and saves at the best JPEG quality that fits, as
 **baseline 4:2:2**: the format of the original, and the only one the boot-time decoder has been
-shown to handle (0dan0's splash tool forces 4:2:2 too). Progressive or 4:2:0 output is untested here.
+shown to handle (0dan0's splash tool forces 4:2:2 too). Progressive is untested. 4:2:0 is safe: the
+stock `.302` boot splash itself is 4:2:0 and displays, and `type-d-stock` encodes its slot-1 splash
+that way.
 
 ## Rules for new hooks
 

@@ -34,13 +34,14 @@ injected code/asset changes. On stock `.302`:
 - the boot-splash selector stores the same 14,239 B Kodak JPEG **twice** (slots at `0x333948` and
   `0x3370E8`). Pointing slot 2 at slot 1 frees 14,240 B (`0x37A0`), ending exactly at the Dnine
   notice JPEG; the mod links there at `0x803370E8`;
-- that 14,240 B slot is too small for the info splash without destroying the logo, so the combined
-  splash is written over the hidden Dnine calibration JPEG at `0x33A888` (120,240 B) and both
-  selector constants are repointed there. The Dnine picture is factory-only: its only caller is the
-  hidden `UIFlowWndCalib` key sequence, so normal boot and the user menus are unaffected;
-- both stock splash slots are therefore free: slot 2 holds the mod and slot 1 is the scratch block
-  (`0x80333948`). The config header sets `SCRATCH_INIT`, and `osd_main` clears the block once because
-  the slot is not part of the firmware's zeroed BSS;
+- the combined info splash is re-encoded back into slot 1, so it must fit 14,240 B. A 4:2:0 encode of
+  the flat yellow field keeps the text legible (the old 4:2:2 encode was the soft one). The firmware
+  re-decodes slot 1 for the menu and the power-off screen, so it must stay a valid JPEG at runtime;
+- scratch therefore cannot live in either splash slot. It uses the high-RAM block at `0x87140000`;
+  the config header sets `SCRATCH_INIT`, and `osd_main` clears the block once because it is not part
+  of the firmware's zeroed BSS;
+- the hidden Dnine calibration JPEG at `0x33A888` is **not** usable for the boot splash: pointing the
+  boot selector there black-screens the device even with the stock Dnine content (2026-12-13);
 - settings use the real stock NVM words, so they persist across a power-cycle.
 
 `--resolution std` is rejected for now: 1600x1200 needs the videodoctor base's centred crop clamp
@@ -49,25 +50,21 @@ ported into this image. Native is the stock size and needs no geometry work.
 ## Status
 
 Build 7 (first stock-base image) booted on a device. It exposed two problems: the combined splash
-was visibly soft because the whole 864x480 picture had been re-encoded at q15 into 14,240 B, and a
-motor/initialisation delay appeared after the splash. Build 8 writes a q95 4:2:0 combined splash into
-the Dnine cave (the logo crop differs from stock by ~1/255 mean per channel) and moves scratch from
-high RAM (`0x87140000`) into freed splash slot 1. Both layouts build, pack and pass all 14
-patch-loader emulator cases.
+was visibly soft because the whole 864x480 picture had been re-encoded at q14 4:2:2 into 14,240 B,
+and a motor/initialisation delay appeared after the splash.
 
-The high-RAM block is the leading delay suspect because the stock `.302` image uses the `0x87xxxxxx`
-region, unlike the videodoctor base the earlier builds ran on. Diagnostic card builds for A/B tests
-are staged under `out/type-d-stock/`:
+Build 8 (q95 4:2:0 splash in the Dnine cave, scratch in freed slot 1) **black-screened on the
+device**. Two isolation builds settled it: Dnine + no mod is still black (the Dnine cave/selector
+path itself fails), while stock splash + current mod boots (the mod is clean). That stock-splash
+build also showed that scratch in slot 1 corrupts the splash the firmware re-decodes for the menu and
+power-off (long menu delay, black power-off). The Dnine relocation and slot-1 scratch are both
+discarded.
 
-| dir | build | what it isolates |
-|---|---|---|
-| `build-8` | 8 | fixed layout: Dnine splash + slot-1 scratch |
-| `diag-nosplash` | 82 | stock splash, new scratch (tests the splash) |
-| `diag-nohooks` | 81 | new splash, mod spliced but never called (tests runtime code) |
-| `diag-nomod` | 83 | new splash + constant patches, no mod (tests the base image) |
-
-If the delay survives all of them, compare against a pure stock `.302` flash (`STOCK_D.BIN`) before
-changing the base further.
+Build 9 returns to the booting build-7 layout: the info splash stays in slot 1 (now 4:2:0 for the
+sharper encode), slot 2 holds the mod, and scratch is back at high RAM `0x87140000` with
+`SCRATCH_INIT` to fix the uninitialised-block case. All 14 patch-loader emulator cases pass; device
+test pending. If the motor delay survives, move scratch to a known-free in-image region next — do not
+put it in a splash slot.
 
 The A3026 `.303` (`KAZJ15.303`) and D0926 `.304` (`KAZM28.304`) factory images share the same
 code/asset layout but are different bases. They would each need their own target module and

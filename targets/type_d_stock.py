@@ -7,24 +7,25 @@ firmware family and every mod hook site is byte-identical; the differences are t
 Free space: the stock image stores the 864x480 Kodak boot splash twice, byte for byte, and the
 splash selector is the only reference into the second slot. Pointing slot 2 at slot 1 (the same
 2-byte change videodoctor used) frees exactly 14,240 B (`0x37A0`) ending at the Dnine notice JPEG.
-The 13,416 B mod is linked there.
+The 13,392 B mod is linked there.
 
-The info splash needs more than 14,240 B if the Kodak logo is to stay sharp (the stock logo alone is
-14,239 B, so re-encoding the whole picture into that slot forces q~15 and visibly degrades it). The
-hidden Dnine calibration notice at `0x33A888` is an unreferenced-by-normal-boot 120,240 B JPEG that
-is only shown by the factory/calibration path. We replace it with the combined splash and point both
-boot-splash selectors there, which frees both 14,240 B slots: slot 2 holds the mod and slot 1 is the
-scratch block (`0x80333948`). Keeping scratch inside the image avoids the high-RAM block that the
-first stock-base build used; `osd_main` still clears it once on the first call because the slot is
-not part of the firmware's zeroed BSS.
+The info splash is re-encoded into slot 1, so it must fit 14,240 B. That is tight (the stock logo
+alone is 14,239 B), but a 4:2:0 encode of the flat Kodak-yellow field keeps the text legible; the
+old 4:2:2 encode was the visibly soft one. Slot 2 is the code cave. Scratch cannot live in a splash
+slot: the firmware re-decodes slot 1 for the menu and the power-off screen, so clearing it corrupts
+those screens. It therefore stays in the high-RAM block (`0x87140000`), which `osd_main` clears once
+on the first call (`SCRATCH_INIT`) because it is not part of the zeroed BSS.
+
+A larger splash would need slot 1 + slot 2 (24,384 B, contiguous) and the mod moved out of slot 2;
+the Dnine cave at `0x33A888` is not usable for the boot splash (repointing the boot selector there
+black-screens the device even with the stock Dnine JPEG, see `ai-docs/progress-log.md`).
 
 Resolution: the stock `.302` table is already native 1728x1296. `std` (1600x1200) needs the vd
 base's centred crop clamp ported, so this target accepts `native` only for now.
 
-Status: the first stock-base image built and ran on a device (build 7). Two observations from that
-test drive the current layout: the splash re-encode was too soft, and a motor/initialisation delay
-appeared after the splash. This target now keeps the logo at near-stock quality in the Dnine cave and
-moves scratch out of high RAM into the freed first splash slot.
+Status: build 7 booted on a device but had a soft splash and a post-splash init delay; build 8
+(Dnine-cave splash, scratch in slot 1) black-screened. This layout returns to the booting build-7
+arrangement, keeps the `SCRATCH_INIT` fix, and uses the sharper 4:2:0 encode. Device test pending.
 """
 import hashlib
 import io
@@ -43,9 +44,9 @@ BASE_SHA256 = "63c1dfc1c97d4e80a95905529aa3ea747c22e3c921821bc4fecebf4859b5f461"
 # slot, then this target clears it so `common.splice` can place the mod there.
 TEXT_ADDR = 0x803370e8
 ENTRY = 0x803370e8
-# Scratch lives in the freed first splash slot. This is an image address (mapped RAM), but it is not
-# part of the firmware's zeroed BSS, so the config header still sets SCRATCH_INIT.
-SCRATCH_BASE = 0x80333948
+# Scratch stays in high RAM: the firmware re-decodes the splash slots after boot (menu, power-off),
+# so a splash slot cannot double as scratch. `SCRATCH_INIT` clears this block on the first osd_main.
+SCRATCH_BASE = 0x87140000
 SCRATCH_LEN = 0x800
 # The mod is linked into splash slot 2; the slot ends at the Dnine notice.
 CODE_LIMIT = 0x8033A888
@@ -67,28 +68,16 @@ CARD_MODE = "patch-loader"
 DEFAULT_RES = "native"
 
 # Boot splash: slot 1 is the stock Kodak logo (14,239 B JPEG in a 14,240 B slot); slot 2 is an
-# identical copy that becomes the code cave. The combined splash is written over the hidden Dnine
-# calibration JPEG, and both selector constants are repointed at it. The stock logo is still decoded
-# from slot 1 as the source image.
-SPLASH_SRC_OFF, SPLASH_SRC_SLOT = 0x333948, 0x37A0
+# identical copy that becomes the code cave. The re-encoded info splash is written back into slot 1,
+# and the slot-2 selector is deduped to slot 1 so both size getters keep returning 0x37A0.
+SPLASH_OFF, SPLASH_SLOT = 0x333948, 0x37A0
 SPLASH_SHA256 = "034a474cb71e6d3a6822080626a67e280f595b8fe274ab4d73aa101ce2f6d3e8"
 SPLASH_FONT = "tools/fonts/CourierPrime-Regular.ttf"
 SPLASH_FONT_SHA256 = "72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af"
 
-DNINE_OFF, DNINE_LEN = 0x33A888, 0x1D5B0
-DNINE_SHA256 = "8d1c86eb8ce211acbd500115940acf20cdc9501890940f66d1780c37692a237c"
-
-# Both splash-selector constants. 0x108b60 picks slot 2 when a0 != 0; 0x108ba8 picks slot 1 when
-# a0 == 0. With the info splash both point at the Dnine cave; without it 0x108b60 points slot 2 at
-# slot 1 (the original dedupe), leaving the stock image untouched.
-SEL_SLOT2_OFF, SEL_SLOT2_ADD = 0x108B60, 0x244270E8
-SEL_SLOT1_OFF, SEL_SLOT1_ADD = 0x108BA8, 0x24423948
-SEL_DNINE_ADD = 0x2442A888
-# The splash paths call the size getters at these sites. The Dnine-sized getter returns 0x1D5B1,
-# enough for the whole combined splash; the stock 0x37A0 getters would truncate it.
-SIZE_GET2_OFF, SIZE_GET2_JAL = 0x108B68, 0x0C049744       # jal 0x80125d10
-SIZE_GET1_OFF, SIZE_GET1_JAL = 0x108BB0, 0x0C04973C       # jal 0x80125cf0
-SIZE_GET_DNINE = 0x80125D30
+# Splash selector at 0x108b60 (a0 != 0 -> slot 2). Point it at slot 1 (the videodoctor dedupe) so
+# slot 2 can hold the mod. The a0 == 0 site already returns slot 1, so it needs no patch.
+DEDUPE_OFF, DEDUPE_OLD, DEDUPE_NEW = 0x108B60, 0x244270E8, 0x24423948
 
 FREED_OFF, FREED_LEN = 0x3370E8, 0x37A0
 
@@ -109,21 +98,15 @@ def constant_patches(img, opts):
                    "1600x1200 crop clamp ported into this base")
     print("resolution: native 1728x1296 (stock encode table, no patch)")
 
-    # The mod is linked into splash slot 2, so clear it and repoint the selector that used it.
-    # With the info splash, both selectors point at the Dnine cave and slot 1 becomes scratch; with
-    # --no-splash, keep the stock dedupe (slot 2 -> slot 1) and leave the stock image in place.
-    if opts.get("splash", "1") == "0":
-        common.patch(img, SEL_SLOT2_OFF, SEL_SLOT2_ADD, SEL_SLOT1_ADD, "splash selector (dedupe)")
-        print(f"splash dedupe: slot 2 -> slot 1, freed {FREED_LEN} B at 0x{0x80000000 + FREED_OFF:08x}")
-    else:
-        common.patch(img, SEL_SLOT2_OFF, SEL_SLOT2_ADD, SEL_DNINE_ADD, "splash selector (slot 2)")
-        common.patch(img, SEL_SLOT1_OFF, SEL_SLOT1_ADD, SEL_DNINE_ADD, "splash selector (slot 1)")
-        common.patch(img, SIZE_GET2_OFF, SIZE_GET2_JAL, common.jal(SIZE_GET_DNINE), "splash size getter 2")
-        common.patch(img, SIZE_GET1_OFF, SIZE_GET1_JAL, common.jal(SIZE_GET_DNINE), "splash size getter 1")
-        print(f"splash selectors -> Dnine cave 0x{0x80000000 + DNINE_OFF:08x}")
-
+    # Point the second boot-splash choice at the first slot, then clear the now-unreferenced slot so
+    # the mod can be linked into it. This is the only reference into the slot (see re-reference §14).
+    common.patch(img, DEDUPE_OFF, DEDUPE_OLD, DEDUPE_NEW, "splash selector (dedupe)")
     img[FREED_OFF:FREED_OFF + FREED_LEN] = bytes(FREED_LEN)
-    print(f"code cave: cleared splash slot 2 at 0x{0x80000000 + FREED_OFF:08x} ({FREED_LEN} B)")
+    print(f"splash dedupe: slot 2 -> slot 1, freed {FREED_LEN} B at 0x{0x80000000 + FREED_OFF:08x}")
+
+    # Both size getters already return the 14,240 B slot size in the stock image; assert only.
+    for off in (0x125cf4, 0x125d14):
+        common.patch(img, off, 0x240237a0, 0x240237a0, "splash size getter")    # li v0,0x37a0
 
 
 def splash(img, opts):
@@ -151,19 +134,12 @@ def splash(img, opts):
     except ImportError:
         common.die("the boot splash needs Pillow: pip install pillow  (or build with --no-splash)")
 
-    old = bytes(img[SPLASH_SRC_OFF:SPLASH_SRC_OFF + SPLASH_SRC_SLOT])
+    old = bytes(img[SPLASH_OFF:SPLASH_OFF + SPLASH_SLOT])
     if hashlib.sha256(old).hexdigest() != SPLASH_SHA256:
-        common.die(f"splash @0x{0x80000000 + SPLASH_SRC_OFF:08x} is not the expected stock Kodak JPEG "
-                   "-- wrong base?")
-    if hashlib.sha256(img[DNINE_OFF:DNINE_OFF + DNINE_LEN]).hexdigest() != DNINE_SHA256:
-        common.die(f"Dnine notice @0x{0x80000000 + DNINE_OFF:08x} is not the expected stock JPEG "
+        common.die(f"splash @0x{0x80000000 + SPLASH_OFF:08x} is not the expected stock Kodak JPEG "
                    "-- wrong base?")
 
     pic = Image.open(io.BytesIO(old)).convert("RGB")
-    # Slot 1 is the scratch block now; both selectors point at the Dnine cave. Clear the stock JPEG
-    # after decoding it so the runtime block starts from zero even before SCRATCH_INIT runs.
-    img[SPLASH_SRC_OFF:SPLASH_SRC_OFF + SPLASH_SRC_SLOT] = bytes(SPLASH_SRC_SLOT)
-    print(f"scratch slot: cleared stock splash slot 1 at 0x{SCRATCH_BASE:08x}")
     draw = ImageDraw.Draw(pic)
     font = ImageFont.truetype(io.BytesIO(font_bytes), 20)
     lines = [
@@ -184,20 +160,20 @@ def splash(img, opts):
         draw.text((388, y), s, font=font, fill=(120, 0, 0))              # dark red on Kodak yellow
         y += 23
 
-    # The Dnine cave is large enough for a near-stock-quality JPEG, so keep the logo sharp. 4:2:0
-    # matches the stock image's sampling; the old q15 4:2:2 re-encode into 14,240 B was the soft one.
+    # Slot 1 is only 14,240 B, so pick the best quality that fits. 4:2:0 beats the old 4:2:2 encode
+    # on this flat yellow field: it keeps the red text edges cleaner at the same size.
     jpg = None
-    for q in range(95, 9, -1):                                           # best quality that fits the cave
+    for q in range(95, 9, -1):                                           # best quality that fits the slot
         buf = io.BytesIO()
         pic.save(buf, format="JPEG", quality=q, optimize=True, subsampling=2)
-        if buf.tell() <= DNINE_LEN:
+        if buf.tell() <= SPLASH_SLOT:
             jpg = buf.getvalue()
             break
     if jpg is None:
-        common.die(f"could not fit the splash JPEG into {DNINE_LEN} bytes")
-    img[DNINE_OFF:DNINE_OFF + DNINE_LEN] = bytes(DNINE_LEN)
-    img[DNINE_OFF:DNINE_OFF + len(jpg)] = jpg
-    print(f"splash: info on Kodak logo at Dnine cave, FW {build_no}, {build_date} "
+        common.die(f"could not fit the splash JPEG into {SPLASH_SLOT} bytes")
+    img[SPLASH_OFF:SPLASH_OFF + SPLASH_SLOT] = bytes(SPLASH_SLOT)          # clear slot 1 only
+    img[SPLASH_OFF:SPLASH_OFF + len(jpg)] = jpg
+    print(f"splash: info on Kodak logo, FW {build_no}, {build_date} "
           f"({len(jpg)} bytes, JPEG quality {q})")
 
 
