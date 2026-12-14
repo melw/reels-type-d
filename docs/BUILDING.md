@@ -30,7 +30,7 @@ unchanged.
 | target | firmware | status |
 |---|---|---|
 | `type-d` | videodoctor's `.302`/`.303` base | released reference; full mod |
-| `type-d-stock` | Kodak's factory `.302` (`KAYG23.302`) | flashable image, runtime 1600×1200/1728×1296 switch and 16/18/20/24 fps; build 10 device-confirmed fast, build 11 adds the switch + 20 fps |
+| `type-d-stock` | Kodak's factory `.302` (`KAYG23.302`) | flashable image, runtime 1600×1200/1728×1296 switch and 16/18/20/24 fps; build 16 device-confirmed (clean preview at both sizes, 20 fps, switching and recordings) |
 | `type-e` | stock G3026 `.401` | splash-only full image works; the mod builds for high-RAM runtime placement and is emitted as a card loader (see [../targets/type_e/docs/PLACEMENT.md](../targets/type_e/docs/PLACEMENT.md)) |
 
 Type D on Kodak's stock `.302` base (flashable; no videodoctor dependency):

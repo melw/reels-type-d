@@ -11,9 +11,9 @@ image yet. The released feature set and flashing instructions below are Type D u
 
 The `type-d-stock` target builds the same mod on **Kodak's own factory `.302` image** instead of
 videodoctor's base. It needs no forum firmware, starts on the stock native 1728×1296 encode table (the REC
-menu also offers 1600×1200, applied between recordings), and is a flashable image. Its first build ran on
-a device; build 10 is device-confirmed fast, and build 11 adds the resolution switch and 20 fps. Build 15
-confirmed a clean 1600×1200 preview and runtime switching without the vd crop clamp.
+menu also offers 1600×1200, applied between recordings), and is a flashable image. Build 10 is
+device-confirmed fast, and build 16 is device-confirmed with the runtime resolution switch and 20 fps;
+the 1600×1200 preview, switching and recordings at both sizes are clean without the vd crop clamp.
 
 It builds on the work of **videodoctor** (the Type D base firmware: 1600×1200, 18 fps, working auto
 exposure) and **0dan0** (the original Type A/B/C mods, the menu approach and the font). This repo

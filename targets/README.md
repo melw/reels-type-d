@@ -11,7 +11,7 @@ One module per firmware line. The shared C code and tools live outside this dire
 | target | family | base | status |
 |---|---|---|---|
 | `type_d.py` | Type D (`.302`/`.303`/`.304` line) | videodoctor's `FWDV280.BIN` | released reference |
-| `type_d_stock.py` | Type D factory `.302` (`KAYG23.302`) | Kodak's stock `FWDV280.BIN` | flashable image, runtime 1600x1200/1728x1296 switch and 16/18/20/24 fps; build 10 device-confirmed fast, build 11 adds the switch + 20 fps |
+| `type_d_stock.py` | Type D factory `.302` (`KAYG23.302`) | Kodak's stock `FWDV280.BIN` | flashable image, runtime 1600x1200/1728x1296 switch and 16/18/20/24 fps; build 16 device-confirmed (clean preview at both sizes, 20 fps, switching and recordings) |
 | `type_e.py` | Type E (`.401`) | stock G3026 `.401` | splash-only full image works; full mod builds for high-RAM runtime placement |
 
 Type D stock placement notes: [`type_d_stock/base/README.md`](type_d_stock/base/README.md). The mod links
