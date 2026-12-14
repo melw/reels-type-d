@@ -45,8 +45,12 @@ injected code/asset changes. On stock `.302`:
   boot selector there black-screens the device even with the stock Dnine content (2026-12-13);
 - settings use the real stock NVM words, so they persist across a power-cycle.
 
-`--resolution std` is rejected for now: 1600x1200 needs the videodoctor base's centred crop clamp
-ported into this image. Native is the stock size and needs no geometry work.
+`--resolution std` (1600x1200) is supported: the build patches the encode table for the first boot, and
+the runtime hook (`res_width_hook` at `GetMovieSizeWidth`) syncs it from `NVM_RES` before preview setup.
+Only the encode-mode table is switched; the stock geometry getter runs unchanged at both sizes. The REC
+menu switches at runtime (applied between recordings). The vd base's crop clamp was ported and tried on
+the 1600 path (builds 11-13), but it corrupted the stock 1600 preview; build 15 bypassed it and gave a
+clean 1600 preview and valid 1600x1200 recordings, so the clamp is not applied.
 
 ## Status
 
@@ -73,6 +77,12 @@ per-frame scratch reads no longer stall the live view. The build zeroes the 0x80
 `SCRATCH_INIT` clears it again. **Device-confirmed:** build 10 boots fast, the motor and menu react
 instantly after the splash, and power-off is clean. The high-RAM `0x87140000` block was the source of
 the post-splash delay. This is the current layout.
+
+Build 11 keeps that layout and adds the runtime 1600x1200/1728x1296 switch plus 20 fps. Builds 11-13
+tried the vd crop clamp at `0x2bfeac` and all corrupted the 1600 preview. Build 15 bypassed the clamp
+(stock geometry getter at both sizes) and device-confirmed a clean 1600 preview and working resolution
+switching; the clamp code was removed. Only encode-mode idx0 is switched, and the `Res` menu row writes
+it only between recordings.
 
 The A3026 `.303` (`KAZJ15.303`) and D0926 `.304` (`KAZM28.304`) factory images share the same
 code/asset layout but are different bases. They would each need their own target module and

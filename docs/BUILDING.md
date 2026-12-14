@@ -30,7 +30,7 @@ unchanged.
 | target | firmware | status |
 |---|---|---|
 | `type-d` | videodoctor's `.302`/`.303` base | released reference; full mod |
-| `type-d-stock` | Kodak's factory `.302` (`KAYG23.302`) | flashable image, native 1728×1296 only; build 7 ran, build 8 black-screened, build 9 returns to the slot-1 splash layout |
+| `type-d-stock` | Kodak's factory `.302` (`KAYG23.302`) | flashable image, runtime 1600×1200/1728×1296 switch and 16/18/20/24 fps; build 10 device-confirmed fast, build 11 adds the switch + 20 fps |
 | `type-e` | stock G3026 `.401` | splash-only full image works; the mod builds for high-RAM runtime placement and is emitted as a card loader (see [../targets/type_e/docs/PLACEMENT.md](../targets/type_e/docs/PLACEMENT.md)) |
 
 Type D on Kodak's stock `.302` base (flashable; no videodoctor dependency):
@@ -39,14 +39,15 @@ Type D on Kodak's stock `.302` base (flashable; no videodoctor dependency):
 python3 build.py --target type-d-stock --build 1 --date 2026-12-12
 ```
 
-It builds **native 1728×1296** (the stock encode table), links the mod into the second boot-splash
+It starts on **native 1728×1296** (the stock encode table), links the mod into the second boot-splash
 slot after a 2-byte dedupe, and re-encodes the combined info splash into the first splash slot
 (4:2:0, 14,240 B budget) so the runtime re-decode of that slot stays valid. Scratch uses the cached
 in-image block at `0x80345000` (the videodoctor base's address, inside the unused Dnine region), which
 the build zeroes and `SCRATCH_INIT` clears once; the Dnine cave is not usable for the boot splash (it
 black-screens the device). The base is extracted from `pldr/bases/stockD.BIN` or a stock `.302` dump; see
-[../targets/type_d_stock/base/README.md](../targets/type_d_stock/base/README.md). `--resolution std`
-is rejected: 1600×1200 needs the videodoctor crop clamp ported.
+[../targets/type_d_stock/base/README.md](../targets/type_d_stock/base/README.md). The REC menu switches
+resolution between recordings (only the encode-mode table is switched; the stock geometry getter is
+unchanged at both sizes); `--resolution std` only changes the initial default.
 
 Type E splash-only test image (reproduces the 2026-12-09 G3026 repack byte-for-byte, and is flashable):
 

@@ -10,9 +10,10 @@ code cave, the Type E mod runs from high RAM through the card loader for now; it
 image yet. The released feature set and flashing instructions below are Type D until that changes.
 
 The `type-d-stock` target builds the same mod on **Kodak's own factory `.302` image** instead of
-videodoctor's base. It needs no forum firmware, keeps the stock native 1728×1296 encode table, and is
-a flashable image. Its first build ran on a device; the current build re-encodes the info splash into
-the first splash slot and keeps scratch in high RAM (see the target README).
+videodoctor's base. It needs no forum firmware, starts on the stock native 1728×1296 encode table (the REC
+menu also offers 1600×1200, applied between recordings), and is a flashable image. Its first build ran on
+a device; build 10 is device-confirmed fast, and build 11 adds the resolution switch and 20 fps. Build 15
+confirmed a clean 1600×1200 preview and runtime switching without the vd crop clamp.
 
 It builds on the work of **videodoctor** (the Type D base firmware: 1600×1200, 18 fps, working auto
 exposure) and **0dan0** (the original Type A/B/C mods, the menu approach and the font). This repo
@@ -27,7 +28,7 @@ You supply the chosen base yourself, and the build checks it by SHA256.
 | |                                                                                                                                                                                      |
 |---|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **Picture** | Bitrate ×4 by default (≈32 Mb/s, menu: ×1/×2/×4). FilmGrain off, 3D noise reduction on. 1600×1200 cropped to the image (or native 1728×1296 incl. sprocket holes, as a build option) |
-| **Frame rate** | 18 or 16 fps (file metadata; pick the one that matches your film)                                                                                                                    |
+| **Frame rate** | 16/18/24 fps (the stock base also offers 20), menu-selected; written into the file metadata |
 | **White balance** | Manual R/G/B gains, live in the preview, saved across power cycles                                                                                                                   |
 | **Exposure** | Auto (stock) or manual, saved across power cycles. Fixes the light/dark pumping on dense film                                                                                        |
 | **Date** | Sets the recording date written into files (1980–2100), so a reel can carry the year it was shot                                                                                     |
@@ -54,7 +55,7 @@ sudo apt install gcc-mipsel-linux-gnu binutils-mipsel-linux-gnu python3-pil pyth
 python3 build.py --build <N>                 # -> out/build-<N>/FWDV280.BIN   (<N> = number shown on screen)
 python3 build.py --build <N> --card          # also build FW96658T.BIN (runs from the card, no flashing)
 
-# Type D on Kodak's factory .302 base (flashable, native 1728x1296)
+# Type D on Kodak's factory .302 base (flashable; menu 1600x1200/1728x1296, native default)
 python3 build.py --target type-d-stock --build <N>
 
 # Type E (.401, G3026) splash-only test image (flashable full image)

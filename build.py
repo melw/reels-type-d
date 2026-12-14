@@ -121,6 +121,7 @@ def main():
 
     target = load_target(a.target)
     res = a.resolution or getattr(target, 'DEFAULT_RES', 'std')
+    res_def_width = 1600 if res == 'std' else 1728
     no_mod = a.no_mod
     runtime = not no_mod and getattr(target, 'RUNTIME_LOAD', None) is not None
     if runtime and target.CARD_MODE != 'full-image':
@@ -153,7 +154,7 @@ def main():
         step('1/4 compile + link')
         cfg_inc = f'-include {target.CFG_HEADER} ' if getattr(target, 'CFG_HEADER', None) else ''
         run_toolchain(
-            f'mipsel-linux-gnu-gcc -DFW_BUILD={a.build} {cfg_inc}{CFLAGS} -c src/osdmenu.c -o {bld_rel}/osd.o && '
+            f'mipsel-linux-gnu-gcc -DFW_BUILD={a.build} -DRES_DEF_WIDTH={res_def_width} {cfg_inc}{CFLAGS} -c src/osdmenu.c -o {bld_rel}/osd.o && '
             f'mipsel-linux-gnu-ld {linker_flags(target)} -o {bld_rel}/osd.elf {bld_rel}/osd.o'
         )
 

@@ -24,6 +24,15 @@
 /* Clear the block on the first osd_main call as well; it is image data, not zeroed BSS. */
 #define SCRATCH_INIT      1
 
+/* Runtime features enabled for this target:
+ *  - RES_SEL: menu/NVM resolution switch (1600x1200 / 1728x1296). Only the encode-mode table is
+ *    switched; the stock geometry getter stays in place at both sizes. (The vd crop clamp tried in
+ *    builds 11-13 was removed: it corrupted the stock 1600 preview, while build 15's clamp bypass
+ *    gave a clean preview.)
+ *  - FPS_20: add 20 fps to the FPS cycle (the stock `.302` default). */
+#define RES_SEL           1
+#define FPS_20            1
+
 /* ---- scratch state (same offsets as the Type D defaults) ---------------------------------- */
 #define ST                ((volatile uint32_t *)(TD_SCRATCH + 0x000u))
 #define MENU              ((volatile uint32_t *)(TD_SCRATCH + 0x020u))

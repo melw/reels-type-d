@@ -21,14 +21,20 @@ A larger splash would need slot 1 + slot 2 (24,384 B, contiguous) and the mod mo
 the Dnine cave at `0x33A888` is not usable for the boot splash (repointing the boot selector there
 black-screens the device even with the stock Dnine JPEG, see `ai-docs/progress-log.md`).
 
-Resolution: the stock `.302` table is already native 1728x1296. `std` (1600x1200) needs the vd
-base's centred crop clamp ported, so this target accepts `native` only for now.
+Resolution: the stock `.302` table is native 1728x1296. The REC menu (and a NVM word) switches between
+native and std (1600x1200) between recordings; only the encode-mode table entry is switched, and the
+stock geometry getter runs unchanged at both sizes. (The vd base's centred crop clamp was ported and
+tried on the 1600 path in builds 11-13, but it corrupted the stock 1600 preview; bypassing it in build
+15 gave a clean 1600 preview and working recording, so it is not applied.) `--resolution` picks the
+initial default.
 
 Status: build 7 booted on a device but had a soft splash and a post-splash init delay; build 8
 (Dnine-cave splash, scratch in slot 1) black-screened; build 9 fixed the splash and clean shutdown
 but kept the delay with high-RAM scratch; build 10 moved scratch to the cached in-image block and is
-device-confirmed fast (instant motor/menu after the splash, clean power-off). This is the current
-layout.
+device-confirmed fast (instant motor/menu after the splash, clean power-off). Builds 11-15 added the
+runtime 1600x1200/1728x1296 switch and 20 fps; build 15 confirmed the 1600 preview is clean once the
+tried vd crop clamp is bypassed, and build 16 removes the clamp code (only the encode table switches).
+The stock base default remains native 1728x1296.
 """
 import hashlib
 import io
@@ -98,10 +104,14 @@ def constant_patches(img, opts):
     print("RTC epoch: 1980-01-01")
 
     res = opts.get("res", "native")
-    if res != "native":
-        common.die("type-d-stock builds native 1728x1296 only: --resolution std needs the videodoctor "
-                   "1600x1200 crop clamp ported into this base")
-    print("resolution: native 1728x1296 (stock encode table, no patch)")
+    if res == "std":
+        # The runtime resolution hook writes these from the menu/NVM; the build patch makes the very
+        # first boot (before osd_main runs) already 1600 wide.
+        common.patch(img, 0xddc718, 1728, 1600, "encode width")
+        common.patch(img, 0xddc71c, 1296, 1200, "encode height")
+        print("resolution: std 1600x1200 (encode table patched; stock geometry getter unchanged)")
+    else:
+        print("resolution: native 1728x1296 (stock encode table)")
 
     # Point the second boot-splash choice at the first slot, then clear the now-unreferenced slot so
     # the mod can be linked into it. This is the only reference into the slot (see re-reference §14).
@@ -153,13 +163,13 @@ def splash(img, opts):
     draw = ImageDraw.Draw(pic)
     font = ImageFont.truetype(io.BytesIO(font_bytes), 20)
     lines = [
-        "Res : Encode 1728x1296 (native)",
+        "Res : 1728x1296 or 1600x1200",
         "B/R : x1/x2/x4, default x4 ~32Mb/s",
         "WB  : Manual RGB gains, live",
         "Exp : Auto or Manual",
         "Feat: Auto stop at reel end,",
         "      Stall guard, FilmGrain off,",
-        "      3DNR on, FPS: 16, 18 or 24,",
+        "      3DNR on, FPS 16/18/20/24,",
         "      Recording date, OSD stats",
         "      In REC: arrows +/- for menu",
         "", "", "",                                                      # room for future lines
@@ -248,3 +258,13 @@ def install_hooks(img, syms, opts):
     # 10. Button presses: runtime callback pointer, no image patch.
     if "key_cb_hook" in syms:
         print("hook: key callback (runtime) -> key_cb_hook (counts presses)")
+
+    # 11. Resolution geometry: the stock property-48 geometry getter at 0x2bfeac is left untouched.
+    # The vd base's crop clamp was tried there (builds 11-13) but corrupts the stock 1600 preview;
+    # build 15 (clamp bypassed) had a clean 1600 preview and valid 1600x1200 recording, so only the
+    # encode-mode table is switched and the stock geometry path runs at both sizes.
+    # 12. GetMovieSizeWidth -> res_width_hook, so NVM_RES is applied before preview setup reads idx0.
+    if "res_width_hook" in syms:
+        common.patch(img, 0x115710, 0x27bdfff8, common.j(syms["res_width_hook"]), "res width")
+        common.patch(img, 0x115714, 0x00041100, 0, "res width delay")
+        print("hook: GetMovieSizeWidth -> res_width_hook (sync NVM_RES before preview)")
