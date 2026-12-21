@@ -21,10 +21,10 @@ typedef unsigned int u32;
 typedef unsigned char u8;
 #include "sig.h"
 #include "bases.h"
-#include "splashgen.h"
-#ifdef MOD_BLOB
+#ifdef PATCH
 #include "mod.h"
 #endif
+#include "splashgen.h"
 
 #define FW        ((volatile u32 *)0x80000000)
 #define BUF       ((u8 *)0x86000000)            /* compressed firmware (<= 4 MB) */
@@ -59,15 +59,16 @@ __attribute__((noinline, noreturn)) static void halt(void)   /* own function: th
         ;
 }
 
-#ifdef MOD_BLOB
-static void load_mod(void)                     /* runtime placement: blob -> high RAM, clear scratch */
+#ifdef PATCH
+static void load_mod(int id)                   /* runtime placement: selected blob -> linked address, clear scratch */
 {
-    volatile u32 *dst = (volatile u32 *)MOD_LOAD;
+    const u32 *src = mod_pool + mod_first[id];
+    volatile u32 *dst = (volatile u32 *)mod_load[id];
     u32 i;
-    for (i = 0; i < MOD_WORDS; i++)
-        dst[i] = mod_data[i];
-    for (i = 0; i < MOD_SCRATCH_WORDS; i++)
-        ((volatile u32 *)MOD_SCRATCH)[i] = 0;
+    for (i = 0; i < mod_words[id]; i++)
+        dst[i] = src[i];
+    for (i = 0; i < mod_scratch_words[id]; i++)
+        ((volatile u32 *)mod_scratch[id])[i] = 0;
 }
 #endif
 
@@ -474,8 +475,9 @@ void pldr_main(void)
         }
     }
 
-#ifdef MOD_BLOB
-    load_mod();                                /* runtime placement before the caches are flushed */
+#ifdef PATCH
+    if (hit < NBASE && base_mod[hit] >= 0)     /* only the matched base's runtime blob; never on unknown */
+        load_mod(base_mod[hit]);               /* runtime placement before the caches are flushed */
 #endif
 
     for (i = 0; i < 10; i++)                   /* 4. handoff block as a normal flash boot */

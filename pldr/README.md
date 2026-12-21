@@ -7,7 +7,9 @@ and the newer A3026 units run it too.
 
 Three programs run from that slot, all using the name `FW96658T.BIN` (so only one can be on a card):
 
-- **the patch-loader** (`build.py --card`): runs a build on top of the installed firmware, without flashing.
+- **the patch-loader** (`build.py --card` for one target; **`build.py --target universal` is the default
+  distribution**, one card covering Type D `.302`/`.303`/`.304` and Type E `.401`): runs a build on top of
+  the installed firmware, without flashing.
 - **the type probe** (`python3 tools/make_probe.py`): shows which firmware is installed and which type it is
   for, and changes nothing. It names the firmware, not the hardware: a unit flashed with the wrong type shows
   that wrong type.
@@ -16,7 +18,8 @@ Three programs run from that slot, all using the name `FW96658T.BIN` (so only on
   dump contains settings and calibration data, so don't post it publicly.
 
 The patch-loader and the probe are built from `pldr.c`; the dumper from `dumper.c` (same `entry.S`).
-User-facing guides: [type probe](../docs/PROBE.md) and [SD flash dumper](../docs/DUMPER.md).
+User-facing guides: running the mod from the card [USER-GUIDE](../docs/USER-GUIDE.md#running-the-mod-from-the-card-default-distribution),
+[type probe](../docs/PROBE.md) and [SD flash dumper](../docs/DUMPER.md).
 
 ## What the patch-loader and probe do at every power-on
 
@@ -28,11 +31,13 @@ User-facing guides: [type probe](../docs/PROBE.md) and [SD flash dumper](../docs
      unpacker. The result must then pass the bootloader's image checksum, or they stop.
 3. **Recognise it** by its unpacked size and a 32-bit word sum, as one of the firmware versions in
    [bases.txt](bases.txt):
-   - patch-loader, known base: patch it in RAM into the build it was made from (the `-Build` number). The build
-     itself (already flashed) starts as it is.
+   - patch-loader, known base: patch the RAM copy into the target build it was made from (the `-Build`
+     number). The installed flash image is not modified. If that target needs a separate runtime mod blob
+     (Type E, where the code lives in a freed splash slot), copy the blob to its linked address and clear
+     its scratch block first. Type D's mod is already part of the patched target words.
    - type probe, known firmware: put a `"Type probe v<N> / TYPE X / <firmware name>"` screen in place of its
-     start-up picture (also recognises confirmed code-only firmwares `0dan0 v7.1 Type C`, `0dan0 v7.7.1
-     debug Type C`, reels-type-d FW 295, `A3026` and `D0926 .304`; the last two show as `TYPE D (?)`).
+     start-up picture (`.302`/`.303`/`.304` show as `TYPE D`, `.401` as `TYPE E`; also recognises confirmed
+     code-only firmwares `0dan0 v7.1 Type C` and `0dan0 v7.7.1 debug Type C`).
    - patch-loader and probe, unknown firmware: put `"Unknown firmware"` (or in the probe, a family-size
      guess such as `"Unknown (size: Type C)"` when the unpacked size matches a known family) in place of its
      start-up picture, and **don't patch it**. If no start-up picture can be found, pause for about 15 s instead.
@@ -45,21 +50,47 @@ The dumper does the same recognition for its status screen, then writes `DUMP.BI
 boot from precomputed JPEG pieces (`tools/splashgen.py`, `tools/jpegbits.py`). It's written only where the old
 picture was, and only if it fits.
 
-Unknown firmware is never patched. The mod calls into the firmware at fixed addresses, so it must never be
-applied to a firmware whose layout we haven't checked.
+Unknown firmware is never patched, and the runtime mod blob/scratch are only touched when the installed
+firmware's size and word sum match a known base that asks for one (`base_mod[hit] >= 0`). The mod calls
+into the firmware at fixed addresses, so it must never be applied to a firmware whose layout we haven't
+checked. Any firmware with no target module in this tree is treated as unknown: it shows `"Unknown firmware"`
+briefly and then starts unchanged.
 
 The patch-loader contains only our code and the target build's words at the places that differ, no complete
-Kodak firmware. For the current base list it's about 175 KB. The probe is about 227 KB and the dumper about
-199 KB.
+Kodak firmware. A single-target Type D `.302` build is about 175 KB, `.303`/`.304` about 54 KB, Type E about
+67 KB, and the combined universal (`type-d` + `type-d-303` + `type-d-304` + `type-e`) is about 282 KB. The
+probe is about 261 KB and the dumper about 196 KB.
 
 ## Building
 
 ```bash
-python3 build.py --build <N> --card                  # patch-loader -> out/build-<N>/FW96658T.BIN
+# Recommended distribution: one card loader for Type D (.302/.303/.304) + Type E (.401)
+python3 build.py --target universal --build <N>
+python3 build.py --target universal --build <N> --dump <file>
+                                                      # ...also run the emulator matrix
+                                                      # -> out/universal/build-<N>/FW96658T.BIN
+
+# Development single-target patch-loader -> out/build-<N>/FW96658T.BIN
+python3 build.py --build <N> --card
 python3 build.py --build <N> --card --dump <file>    # ...and test it in an emulator first (see below)
+
 python3 tools/make_probe.py --out out/probe/FW96658T.BIN [--ver <N>] [--dump <file>]  # type probe
 python3 tools/make_dumper.py --out out/dumper/FW96658T.BIN [--ver <N>] [--dump <file>] # SD flash dumper
 ```
+
+**Default distribution:** use the universal card loader. It combines every patch target into one
+`FW96658T.BIN` that covers all 11 `use = patch` bases; single-target card builds are for development and
+diagnostics. To cover all 11 bases the build needs their files in `pldr/bases.txt`; missing ones are
+skipped with a warning (units with that firmware boot unpatched). `--target universal`
+builds `type-d`, `type-d-303`, `type-d-304` and `type-e` with the same `--build`, date and option
+overrides, then passes all four groups to `tools/make_pldr.py` with repeated
+`--target-rbn`/`--target-bin`/`--target-mod` arguments. Each base is diffed against the target with its own
+unpacked size (`.302` bases against `type-d`, `.303` against `type-d-303`, `.304` against `type-d-304`,
+`.401` against `type-e`), their runs share one `pool[]`, and the Type E runtime blob is selected by
+`base_mod[hit]`. The manifest records `Target=universal`,
+`Targets=type-d,type-d-303,type-d-304,type-e`, and the combined `CardBases=` list.
+`--dump` is optional and only adds the emulator test. Calling `make_pldr.py` directly with repeated
+groups works the same way (see its docstring); a single `--target-rbn` still builds a single-target card.
 
 `--ver <N>` sets the tool version shown in the screen heading (each tool defaults to its current version),
 like `build.py --build <N>` sets the firmware's on-screen `FW <N>`. `--no-create` builds the overwrite-only
@@ -72,8 +103,10 @@ These build tools need Python with Pillow and numpy (`pip install pillow numpy`)
 - `tools/pldr_common.py`: the shared steps. It loads and verifies the bases, picks the highest JPEG quality
   at which every screen fits its picture, compiles natively on Linux (or via WSL on Windows), runs the `.bss`
   and `$k0/$k1` audits, and writes the raw image (header, size word, bootloader checksum).
-- `tools/make_pldr.py`: the patch-loader. It finds the words in which each base differs from the target,
-  stores each target word once in a shared pool, writes `build\pldr\bases.h` and compiles with `-DPATCH`.
+- `tools/make_pldr.py`: the patch-loader. It finds the words in which each base differs from its target,
+  stores each target word once in a shared pool, writes `build\pldr\bases.h` and `mod.h`, and compiles
+  with `-DPATCH`. With multiple target groups it diffs each group separately and merges their run tables
+  and mod pool into the same image.
 - `tools/make_probe.py`: the probe. It writes one screen per known firmware, plus the unknown one, into
   `build\probe\`. Its device-test options are `--exclude NAME` (treat a known firmware as unknown) and
   `--badsig` (act as if the bootloader weren't Type D).
@@ -93,15 +126,24 @@ them where `bases.txt` says:
 |---|---|---|
 | `stockD` | `pldr\bases\stockD.BIN` | Kodak's stock Type D `FWDV280.BIN` |
 | `vdD` | `base\FWDV280.BIN` | videodoctor's build: the build base, see [../base/README.md](../base/README.md) |
-| `fw270`, `fw280`, `fw292` | `pldr\bases\fw<N>.BIN` | the release posts in the forum thread, or rebuild from the release commit with the command in [CHANGELOG.md](../docs/CHANGELOG.md) |
+| `fw270`, `fw280`, `fw292`, `fw295` | `pldr\bases\fw<N>.BIN` | the release posts in the forum thread, or rebuild from the release commit with the command in [CHANGELOG.md](../docs/CHANGELOG.md) |
 | `fw271`, `fw272` | `pldr\bases\fw<N>.BIN` | the release posts in the forum thread |
-| `0dan0A` … `0dan0D` | `pldr\bases\0dan0<X>.BIN` | 0dan0's latest Type A/B/C/D builds ([github.com/0dan0/4reels](https://github.com/0dan0/4reels)) |
+| `stock303` | `targets/type_d_303/base/stock-303.BIN` | Kodak's factory `.303` update / dump (A3026; unpacked base: `stock-303.rbn`) |
+| `stock304` | `targets/type_d_304/base/stock-304.BIN` | Kodak's factory `.304` update / dump (D0926; unpacked base: `stock-304.rbn`) |
 | `stockE` | `targets/type_e/base/stock-401.BIN` | Kodak's stock G3026 `.401` update (unpacked base: `stock-401.rbn`) |
+| `0dan0A` … `0dan0D` | `pldr\bases\0dan0<X>.BIN` | 0dan0's latest Type A/B/C/D builds ([github.com/0dan0/4reels](https://github.com/0dan0/4reels)) |
 
-Type E is also a patch base. Unlike the Type D builds, its mod has no space in the image: the Type E
-`build.py --card` output embeds a `mod.bin` that the loader copies to high RAM (`0x87100000`) and
-patches the hook sites in RAM. That loader only applies to a Type E target, so it is filtered out of a
-Type D card build (and vice versa) by the unpacked-size check.
+The patch-loader covers all 11 `use = patch` rows: `stockD`, `vdD`, `fw270`, `fw271`, `fw272`, `fw280`,
+`fw292`, `fw295`, `stock303`, `stock304` and `stockE` (the `0dan0` rows are probe-only). A base is matched
+to the target group with the same unpacked size, and the card records which target/mod belongs to each
+base.
+
+Type E is also a patch base. Unlike the Type D builds, its mod runs from a runtime blob in the freed
+splash-dedupe slot: the loader patches the installed `.401`, copies `mod.bin` to `0x80336f20`, zeroes the
+scratch block at `0x80345000`, and starts the firmware. The card loader records which mod belongs to each
+base (`base_mod[hit]`), so Type E's blob is never applied to Type D or unknown firmware. Combining target
+groups (universal) keeps each base matched to the target with the same unpacked size and skips any base
+whose size has no target.
 
 A missing file is skipped with a warning. For the patch-loader, that means units with that firmware boot
 unpatched. A file with the wrong SHA256 stops the build. Keep the order of the lines, because the probe's
@@ -121,7 +163,10 @@ real decompressor unpacks the firmware. The SPI controller model accepts only RE
 only while enabled, as on the hardware. The tests:
 
 - **Each known firmware** in the dump's firmware area: RAM must end up byte-identical to the expected image.
-  For the patch-loader that's the target; for the probe, the firmware with its screen.
+  For the patch-loader that's the target, plus that group's runtime blob at its linked address and its
+  cleared scratch block when it has one; for the probe, the firmware with its screen. The emulator checks
+  the blob copy and scratch zeroing per case, and the universal test covers both Type D and Type E bases
+  plus the unknown path.
 - **An unknown (altered) firmware**: its code on the "Unknown firmware" screen, not patched, no pause.
   Without a start-up picture: a pause, then it starts unchanged.
 - **Another bootloader**: their own flash read and unpack, no bootloader call. With corrupted flash data:

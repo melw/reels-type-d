@@ -16,8 +16,9 @@ Base: `targets/type_e/base/stock-401.rbn`, 14,712,716 B (`0xE07F8C`), SHA256 `09
 | loaded-image data | **−0xE28** | encoder mode table D `0xDDC708` → G `0xDD B8E0`; motor-stop table D `0xDDC670` → G `0xDDB848` |
 
 The uniform −0xE20 BSS shift also maps the Type D settings struct `0x80E0ADA4` to
-**`0x80E09F84`** in `.401`. The per-word free/used status there is not proven yet, so the first
-runtime test keeps its settings in high-RAM scratch (non-persistent).
+**`0x80E09F84`** in `.401`. The per-word free/used status there is still not proven, so the current
+runtime build keeps its settings in the cached in-image scratch at `0x80345000`; the loader clears it
+each boot, so settings are non-persistent.
 
 ## Hook sites
 
@@ -88,6 +89,14 @@ The trampoline must therefore reproduce `addiu sp,-0xF8` **and** `move a3,a2`, t
 | RTC epoch 1980 | `0x06A2C4` | `0x06A2C4` | `000FA021` → `000F7821` |
 | encode width | `0xDDC718` | `0xDDB8F0` | `0x6C0` (1728) → `0x640` (1600) for `std` |
 | encode height | `0xDDC71C` | `0xDDB8F4` | `0x510` (1296) → `0x4B0` (1200) for `std` |
+| SMR ring size A | — | `0x1AC0A4` | `2484FFFF` (`addiu a0,a0,-1`) → `2484FFFD` (`-3`, −2 MiB ring / +2 MiB bitstream) |
+| SMR ring size B | — | `0x1AC550` | `2484FFFF` (`addiu a0,a0,-1`) → `2484FFFD` (`-3`, −2 MiB ring / +2 MiB bitstream) |
+
+**SMR bitstream window:** stock `.401` sizes its SMR ring at 41 MiB (vs Type D 37 MiB), leaving only a
+12.365 MiB H.264 bitstream window (`576 KiB` smaller than Type D), which overflowed at `Frm 59` under x4
+just before the 60-frame wrap and triggered `stop(30)`. Patching both ring-sizing sites from `-1` to `-3`
+trims 2 MiB from the ring (41→39 MiB, still +2 MiB over Type D) and gives it to the bitstream window
+(14.365 MiB).
 
 **Resolution:** stock `.401` already encodes **1728×1296**, i.e. the Type D “native” size. There is
 no 1600-width clamp to remove: the mapped geometry site `0x2BFDB8` already contains `li a0,0x30`,
@@ -133,7 +142,7 @@ All BSS addresses shift by −0xE20; the two data-table addresses shift by −0x
 | movie state | `0x80E0A624` | `0x80E09804` |
 | display pool handle | `0x80E08DF0` | `0x80E07FD0` |
 | encode mode table | `0x80DDC718/1C` | `0x80DDB8F0/F4` |
-| settings struct base | `0x80E0ADA4` | `0x80E09F84` (unproven words) |
+| settings struct base | `0x80E0ADA4` | `0x80E09F84` (mapped; free words not proven) |
 
 The settings fields used by the mod map as:
 
@@ -154,30 +163,45 @@ The settings fields used by the mod map as:
 
 ## Scratch / runtime layout
 
-`targets/type_e_cfg.h` is compiled into `src/osdmenu.c` for Type E. It uses the same scratch
-*offsets* as Type D, based at a high-RAM arena:
+`targets/type_e_cfg.h` is compiled into `src/osdmenu.c` for Type E. Since 2026-12-14 it uses the
+proven `type-d-stock` in-image placement: the second boot-splash slot is the code cave and
+`0x80345000` is scratch. The scratch *offsets* are the same as Type D:
 
 | item | Type E |
 |---|---|
-| mod `.text` + `.rodata` | `0x87100000` (13,200 B; ends `0x87103390`) |
-| scratch base | `0x87140000` |
+| mod `.text` + `.rodata` | `0x80336F20` (13,200 B with the x4 default; ends `0x8033A2B0`; limit `0x8033A6C0`) |
+| scratch base | `0x80345000` |
 | `ST` / `MENU` | base + `0x000` / `0x020` |
 | `FPS_VAL` | base + `0x100` |
 | stall/reel-end/OSD counters | base + `0x300` … `0x398` |
-| settings (non-persistent first test) | base + `0x400` … `0x42C` |
+| settings (non-persistent scratch for now) | base + `0x400` … `0x42C` |
 
-The `.401` stubs therefore load `0x8714xxxx` instead of Type D's `0x80345xxx`. The fps fallback is
-`0xEA60` (`.401`'s stock `li a3,0xEA60`, 20 fps) instead of Type D's `0xD2F0`.
+The `.401` stubs therefore load `0x8034xxxx` with offsets `0x5100`/`0x533c`/`0x5338`, the same
+`lui 0x8034` encoding Type D uses. The fps fallback is `0xD2F0` (18 fps, matching `FPS_DEFAULT`)
+instead of `.401`'s stock `0xEA60` (20 fps). See
+[`PLACEMENT.md`](PLACEMENT.md) for the dedupe, the cave limit and the scratch evidence.
 
 ## Still open
 
-- **High-RAM safety.** The camera has 128 MB and the `.401` image uses the low ~14 MB, but it is not
-  yet proven that the firmware does not later use `0x87100000`. A device test must check this before
-  trusting the arena.
-- **Runtime loader.** Implemented: `pldr.c` copies the mod blob to `RUNTIME_LOAD`, zeroes the scratch
-  block, patches the RAM hook sites and starts the installed firmware. Emulator-tested against
-  `dumps/DUMP_401.BIN`; device behaviour is still unconfirmed.
-- **Settings struct words.** `0x80E09F84` is the mapped `.401` settings struct, but the mod's
-  words 5–17 are not proven free there. The first test intentionally uses scratch, so settings do
-  not survive a power-cycle.
-- **Permanent placement.** Still no safe cave in the image; see [`PLACEMENT.md`](PLACEMENT.md).
+- **Current build verification.** The in-image placement and x4 fix have device results:
+  the in-image runtime mod booted on a G3026, the stock UI/OSD/menu worked, x2 recordings completed
+  (272 frames, then 400 after a restart, later a full 471 MB reel), and a full 2000+ frame reel ran
+  at x4/16 after enlarging the bitstream window. The
+  current FW 320 universal build passes the emulator matrix (including the Type E rows) against
+  `dumps/DUMP_401.BIN` (hooks applied in RAM, blob copied to `0x80336f20`, scratch at `0x80345000`
+  cleared, no flash writes) but has not been re-run on a device. The standalone Type E build was not
+  run through the emulator separately.
+- **Persistent settings.** `0x80E09F84` is the mapped `.401` settings struct, but which of the
+  mod's words are free there is still not proven. The current runtime build deliberately avoids the
+  real settings struct and keeps WB/date/FPS/BR/Qp/exposure in the scratch block at
+  `0x80345000 + 0x400..0x42C`, which is cleared every boot, so settings do not survive a
+  power-cycle. Moving them into the real NVM struct is still open.
+- **Flashable `.401` image.** The code placement is solved (the splash-dedupe slot at `0x80336f20`
+  with scratch at `0x80345000`), but a flashable `FWDV280.BIN` is still not produced: Type E mod
+  builds are emitted only as a card loader (`Flashable=no`) so the installed `.401` flash stays
+  untouched. A flashable image needs device confirmation and persistent settings first; keeping
+  Type E card-only may remain the safer choice.
+
+Resolved and no longer open: runtime-loader support, the code-cave search, and the first in-image
+placement verification. The high-RAM arena (`0x87100000` / scratch `0x87140000`) was retired in favor
+of the in-image splash-dedupe placement above.

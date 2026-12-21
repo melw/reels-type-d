@@ -18,8 +18,8 @@ Ver: DV280N.Q1L53.KAYG23.302
 ```
 
 The heading is the dumper version. `Type`, `Code` and `Ver:` describe the installed firmware, like the
-[type probe](PROBE.md). `TYPE D (?)` is the D-family `.303`/`.304` group (A3026 `.303` and D0926 `.304`);
-other more recent builds such as `.401` show `UNKNOWN`.
+[type probe](PROBE.md). `TYPE D` covers the `.302`, `.303` (A3026) and `.304` (D0926) lines; `TYPE E` is
+the `.401` (G3026) line.
 
 ## Requirements
 
@@ -90,8 +90,8 @@ dumper contains no flash-write code.
 
 ## Release file
 
-The current release `FW96658T.BIN` is 198,672 bytes, SHA-256
-`69db0e4659b6cc240fcdf99abacd5da8be92ae69df35deaddb02621dd8fe449b`.
+The current release `FW96658T.BIN` is 195,760 bytes, SHA-256
+`8dcaee1baf742f95281a40b399e770f2c3c2dff7a4c99283003d3bb64deb48ad`.
 
 ## Build
 

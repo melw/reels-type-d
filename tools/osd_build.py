@@ -16,6 +16,7 @@ Options:
     KODAK_BR       x1 | x2 | x4               static bitrate, ONLY used if the bitrate hook is absent
     KODAK_RES      std | native               target-specific resolution option
     KODAK_NOHOOKS  1                          diagnostic: splice but never call the mod
+    KODAK_FULL_IMAGE 1                        splice the mod into the image (no card loader)
     KODAK_ANYBASE  1                          skip the base SHA256 check (for porting)
     KODAK_BUILD    <N>                        build number for the boot splash (set by build.py)
     KODAK_DATE     YYYY-MM-DD                 build date for the boot splash (set by build.py)
@@ -50,8 +51,13 @@ def main():
     opts = {
         "res": os.environ.get("KODAK_RES") or getattr(target, "DEFAULT_RES", "std"),
         "br": os.environ.get("KODAK_BR", "x4"),
+        "br_default": os.environ.get("KODAK_BR_DEFAULT") or getattr(target, "DEFAULT_BR", None),
+        "fps_default": (int(os.environ["KODAK_FPS_DEFAULT"])
+                        if os.environ.get("KODAK_FPS_DEFAULT")
+                        else getattr(target, "FPS_DEFAULT", None)),
         "nohooks": os.environ.get("KODAK_NOHOOKS", "0"),
         "no_mod": os.environ.get("KODAK_NO_MOD", "0"),
+        "full_image": os.environ.get("KODAK_FULL_IMAGE", "0"),
         "build": os.environ.get("KODAK_BUILD"),
         "date": os.environ.get("KODAK_DATE", ""),
         "splash": os.environ.get("KODAK_SPLASH", "1"),
@@ -82,12 +88,17 @@ def main():
             common.die(f"{elf} not found -- run build.py (it compiles first)")
         placed, syms = common.parse_elf(elf)
         runtime = getattr(target, "RUNTIME_LOAD", None)
-        if runtime is not None:
-            # High-RAM runtime placement: the card loader copies the blob to RUNTIME_LOAD at boot and
-            # the hooks below point into it. Nothing is spliced into the image itself.
+        if runtime is not None and opts["full_image"] != "1":
+            # Runtime placement: the card loader copies the blob to RUNTIME_LOAD at boot and the
+            # hooks below point into it. Nothing is spliced into the image itself (the target image
+            # only has the cave cleared so the patch loader can reproduce it). RUNTIME_LOAD may be
+            # in the cached image area (type-e) or in a separate arena.
             end = max(addr + len(body) for _, addr, body in placed)
-            if getattr(target, "SCRATCH_BASE", None) is not None and end > target.SCRATCH_BASE:
-                common.die(f"mod ends 0x{end:08x}, past scratch 0x{target.SCRATCH_BASE:08x}")
+            limit = getattr(target, "CODE_LIMIT", None)
+            if limit is None:
+                limit = getattr(target, "SCRATCH_BASE", None)
+            if limit is not None and end > limit:
+                common.die(f"mod ends 0x{end:08x}, past placement limit 0x{limit:08x}")
             blob = bytearray(end - runtime)
             for nm, addr, body in placed:
                 blob[addr - runtime:addr - runtime + len(body)] = body
@@ -95,8 +106,12 @@ def main():
             open(mod_blob, "wb").write(blob)
             print(f"runtime mod: {len(blob)} bytes @ 0x{runtime:08x} -> {mod_blob}")
         else:
-            # CODE_LIMIT (when present) is the end of the code cave; SCRATCH_BASE is only the
-            # scratch address, which may sit in a different hole (e.g. the stock-base slot 1).
+            # Normal (and --full-image) placement: the linked code is spliced at its VMA, so the
+            # image itself is complete and needs no loader. CODE_LIMIT (when present) is the end
+            # of the code cave; SCRATCH_BASE is only the scratch address, which may sit in a
+            # different hole (e.g. the stock-base slot 1).
+            if runtime is not None:
+                print(f"full-image mod: splicing at 0x{runtime:08x} (no card loader)")
             limit = getattr(target, "CODE_LIMIT", target.SCRATCH_BASE)
             common.splice(img, placed, limit)
         common.audit_k0k1(placed)

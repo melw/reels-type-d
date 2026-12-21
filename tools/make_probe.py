@@ -1,6 +1,6 @@
 """make_probe.py - build the type probe FW96658T.BIN. Identify only; never flashes.
 
-  python tools/make_probe.py --out <FW96658T.BIN> [--ver 12] [--dump <flash.bin>] [--pause 15] [--exclude NAME] [--badsig]
+  python tools/make_probe.py --out <FW96658T.BIN> [--ver 13] [--dump <flash.bin>] [--pause 15] [--exclude NAME] [--badsig]
 
 Known firmware (pldr/bases.txt + confirmed code-only entries): start-up screen "TYPE X" + its name + code + ver.
 Unknown firmware: family-size guess ("Unknown (size: ...)") or "Unknown firmware" + code + DV280N.* version string.
@@ -19,7 +19,9 @@ FAMILIES = [
     (0xe09884, 'Unknown (size: Type B)'),
     (0xe08d14, 'Unknown (size: Type C)'),
     (0xe08dac, 'Unknown (size: Type D)'),
-    (0xe08d3c, 'Unknown (size: A3026)'),
+    (0xe08d3c, 'Unknown (size: Type D .303)'),
+    (0xe08c2c, 'Unknown (size: Type D .304)'),
+    (0xe07f8c, 'Unknown (size: Type E)'),
 ]
 
 # Confirmed field-report / dump firmwares without a distributed .BIN in pldr/bases/.
@@ -27,16 +29,13 @@ FAMILIES = [
 CODE_BASES = [
     ('0dan0C71',  0xe08d14, 0xe0ab4e58, 'TYPE C',     '0dan0 v7.1 (Type C)'),
     ('0dan0C771', 0xe08d14, 0x30d400af, 'TYPE C',     '0dan0 v7.7.1 debug (Type C)'),
-    ('fw295',     0xe08dac, 0xff2b378b, 'TYPE D',     'reels-type-d FW 295'),
-    ('A3026',     0xe08d3c, 0xac11293f, 'TYPE D (?)', 'A3026 factory'),
-    ('D0926_304', 0xe08c2c, 0xefe844e4, 'TYPE D (?)', 'D0926 factory'),
 ]
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', required=True)
-    ap.add_argument('--ver', type=int, default=12, help='tool version shown on screen (default 12)')
+    ap.add_argument('--ver', type=int, default=13, help='tool version shown on screen (default 13)')
     ap.add_argument('--dump', help='a 4 MB SPI flash dump of a Type D unit: run the emulator test')
     ap.add_argument('--pause', type=int, default=15)
     ap.add_argument('--exclude', action='append', default=[], help='leave a known image out (device test of "unknown")')

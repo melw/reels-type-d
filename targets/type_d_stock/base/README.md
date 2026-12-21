@@ -54,36 +54,12 @@ clean 1600 preview and valid 1600x1200 recordings, so the clamp is not applied.
 
 ## Status
 
-Build 7 (first stock-base image) booted on a device. It exposed two problems: the combined splash
-was visibly soft because the whole 864x480 picture had been re-encoded at q14 4:2:2 into 14,240 B,
-and a motor/initialisation delay appeared after the splash.
-
-Build 8 (q95 4:2:0 splash in the Dnine cave, scratch in freed slot 1) **black-screened on the
-device**. Two isolation builds settled it: Dnine + no mod is still black (the Dnine cave/selector
-path itself fails), while stock splash + current mod boots (the mod is clean). That stock-splash
-build also showed that scratch in slot 1 corrupts the splash the firmware re-decodes for the menu and
-power-off (long menu delay, black power-off). The Dnine relocation and slot-1 scratch are both
-discarded.
-
-Build 9 returns to the booting build-7 layout: the info splash stays in slot 1 (now 4:2:0 for the
-sharper encode), slot 2 holds the mod, and scratch is back at high RAM `0x87140000` with
-`SCRATCH_INIT`. All 14 patch-loader emulator cases pass. On the device, build 9 fixed the splash and
-the power-off (clean exit), but the main-screen delay remained, so uninitialised scratch was not the
-cause.
-
-Build 10 moves scratch to the in-image block at `0x80345000` (the videodoctor base's scratch
-address, inside the unused Dnine region). That region is cached, unlike the high-RAM block, so the
-per-frame scratch reads no longer stall the live view. The build zeroes the 0x800 block and
-`SCRATCH_INIT` clears it again. **Device-confirmed:** build 10 boots fast, the motor and menu react
-instantly after the splash, and power-off is clean. The high-RAM `0x87140000` block was the source of
-the post-splash delay. This is the current layout.
-
-Build 11 keeps that layout and adds the runtime 1600x1200/1728x1296 switch plus 20 fps. Builds 11-13
-tried the vd crop clamp at `0x2bfeac` and all corrupted the 1600 preview. Build 15 bypassed the clamp
-(stock geometry getter at both sizes) and device-confirmed a clean 1600 preview and working resolution
-switching; the clamp code was removed. Only encode-mode idx0 is switched, and the `Res` menu row writes
-it only between recordings.
+Device-confirmed: fast boot, instant motor/menu after the splash, clean power-off, clean previews at
+both 1728x1296 and 1600x1200, runtime resolution switching (`Res` menu row), 20 fps, and recordings
+at both sizes.
 
 The A3026 `.303` (`KAZJ15.303`) and D0926 `.304` (`KAZM28.304`) factory images share the same
-code/asset layout but are different bases. They would each need their own target module and
-SHA256; do not point this target at them.
+code/asset layout but are different bases with their own shifted address maps. They have their own
+targets (`targets/type_d_303.py`, `targets/type_d_304.py`) and base notes under
+[`../../type_d_303/base/README.md`](../../type_d_303/base/README.md) and
+[`../../type_d_304/base/README.md`](../../type_d_304/base/README.md); do not point this target at them.

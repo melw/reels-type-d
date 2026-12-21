@@ -1,7 +1,7 @@
 """make_dumper.py - build the SD self-dumper FW96658T.BIN (read-only on flash, writes 4 MB DUMP.BIN).
 
-  python3 tools/make_dumper.py --out build/dumper/FW96658T.BIN [--ver 3] [--dump <flash.bin>]
-  python3 tools/make_dumper.py --out build/dumper/FW96658T.BIN --no-create [--ver 3] [--dump <flash.bin>]
+  python3 tools/make_dumper.py --out build/dumper/FW96658T.BIN [--ver 4] [--dump <flash.bin>]
+  python3 tools/make_dumper.py --out build/dumper/FW96658T.BIN --no-create [--ver 4] [--dump <flash.bin>]
 
   The default build creates DUMP.BIN (FAT32 chain + root entry + FSInfo) when it is missing or not
   exactly 4 MiB, and overwrites a pre-allocated 4 MiB file in place.  --no-create builds the older
@@ -20,11 +20,12 @@ BLD = os.path.join(C.ROOT, 'build', 'dumper')
 
 # The type title on the dumper screen, in the same spirit as the probe.  A size-only match covers
 # stock/custom builds of a line: in-place patches do not change the unpacked size.
-TYPE_TITLES = ['TYPE D', 'TYPE D (?)', 'TYPE C', 'TYPE A', 'TYPE B', 'UNKNOWN']
+TYPE_TITLES = ['TYPE D', 'TYPE E', 'TYPE C', 'TYPE A', 'TYPE B', 'UNKNOWN']
 TYPE_ROWS = [                              # (unpacked size, word sum or 0xffffffff, title index)
     (0xe08dac, 0xffffffff, 0),             # Type D .302: stock, videodoctor, 0dan0D, reels-type-d
-    (0xe08d3c, 0xffffffff, 1),             # A3026 factory .303
-    (0xe08c2c, 0xffffffff, 1),             # D0926 factory .304
+    (0xe08d3c, 0xffffffff, 0),             # Type D .303 (A3026)
+    (0xe08c2c, 0xffffffff, 0),             # Type D .304 (D0926)
+    (0xe07f8c, 0xffffffff, 1),             # Type E .401 (G3026)
     (0xe08d14, 0xffffffff, 2),             # Type C
     (0xe09794, 0xffffffff, 3),             # Type A
     (0xe09884, 0xffffffff, 4),             # Type B
@@ -314,7 +315,7 @@ def run_dumper(img, body, sym, dump, sd):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', required=True)
-    ap.add_argument('--ver', type=int, default=3, help='tool version shown on screen (default 3)')
+    ap.add_argument('--ver', type=int, default=4, help='tool version shown on screen (default 4)')
     ap.add_argument('--dump', help='4 MB SPI flash dump for unicorn emulator verification')
     ap.add_argument('--create', dest='create', action='store_true', default=True,
                     help='create DUMP.BIN when it is missing or not exactly 4 MiB (default)')

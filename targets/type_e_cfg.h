@@ -4,9 +4,11 @@
  * from the `.401` image by instruction-shape/function alignment against Type D, then checked
  * against the stock words at the hook sites (see targets/type_e/docs/ADDRESSES.md).
  *
- * Layout: the mod is intended to run from high RAM via the card loader, so the scratch state also
- * lives in high RAM and the "NVM" settings are non-persistent for the first test. Move them to the
- * real settings struct once the runtime test proves the hooks.
+ * Layout: like type-d-stock, the mod links into the second boot-splash slot (`0x80336f20`, freed by
+ * the splash-selector dedupe) and the scratch state lives in the cached in-image block
+ * `0x80345000` (inside the hidden Dnine notice, which normal boot never decodes). The card loader
+ * copies the blob there at boot, so the installed flash image is untouched. The "NVM" settings are
+ * non-persistent for now; move them to the real settings struct once it is proven free.
  */
 #ifndef KODAK_TYPE_E_CFG_H
 #define KODAK_TYPE_E_CFG_H
@@ -14,8 +16,8 @@
 #include <stdint.h>
 
 /* ---- runtime layout (card-loader test) ---------------------------------------------------- */
-#define TE_CODE_BASE   0x87100000u   /* mod .text/.rodata, copied here by the loader */
-#define TE_SCRATCH     0x87140000u   /* scratch state + temporary (non-persistent) settings */
+#define TE_CODE_BASE   0x80336F20u   /* mod .text/.rodata: splash slot 2, copied in by the loader */
+#define TE_SCRATCH     0x80345000u   /* cached in-image scratch + temporary settings (Dnine notice) */
 
 /* ---- stock globals (`.401`) --------------------------------------------------------------- */
 #define BTN_CODE          0xA0E8A9B0u
@@ -48,6 +50,20 @@
 #define FULL_STOP_ADDR    0x801203BCu
 #define MOTOR_STOP_ADDR   0x80DDB848u
 
+/* SMR/encoder diagnostic globals (.401). The .302 defaults in osdmenu.c are +0xE20
+ * (the SMedia BSS is the same layout shifted by 0xE20 between .302 and .401). */
+#define SMR_VIDTRIG       0x80E3EA00u
+#define SMR_RING          0x80E3DF18u
+#define SMR_X_ADDR        0x80E3E49Cu
+#define SMR_TASK_BYTES    0x80E3E4B0u
+#define SMR_STOP_ADDR     0x80DF0E50u
+#define SMR_E6F8          0x80E3E6F8u
+#define SMR_FREE0         0x80E3E4D0u
+#define SMR_FREE4         0x80E3E4D4u
+#define SMR_QADD          0x80E3CAACu
+#define SMR_QSTATE        0x80E3E500u
+#define SMR_QMOD          0x80DF0FA4u
+
 /* ---- scratch state (same offsets as Type D, based at TE_SCRATCH) -------------------------- */
 #define ST                ((volatile uint32_t *)(TE_SCRATCH + 0x000u))
 #define MENU              ((volatile uint32_t *)(TE_SCRATCH + 0x020u))
@@ -76,10 +92,10 @@
 #define KCB_ORIG          (TE_SCRATCH + 0x378u)
 #define KQ                ((volatile uint32_t *)(TE_SCRATCH + 0x380u))
 
-/* Temporary non-persistent "NVM": a dedicated block in scratch. The first runtime test does not
- * touch the firmware's settings struct; the code's range checks make a cold block fall back to
- * the defaults. The real `.401` settings struct maps to 0x80E09F84 (Type D 0x80E0ADA4 - 0xE20),
- * but which words are free there is not proven yet. */
+/* Temporary non-persistent "NVM": a dedicated block in scratch. Runtime builds do not touch the
+ * firmware's settings struct yet; the code's range checks make a cold block fall back to the
+ * defaults. The real `.401` settings struct maps to 0x80E09F84 (Type D 0x80E0ADA4 - 0xE20), but
+ * which words are free there is not proven yet. */
 #define NVM_R             (TE_SCRATCH + 0x400u)
 #define NVM_G             (TE_SCRATCH + 0x404u)
 #define NVM_B             (TE_SCRATCH + 0x408u)
@@ -96,12 +112,13 @@
 /* ---- inline-asm fragments ---------------------------------------------------------------- */
 /* These are the `.401` equivalents of the Type D stubs. The bitrate/Qp return addresses are the
  * instruction two words after the mapped hook site; the OnTimer trampoline reproduces `.401`'s
- * `addiu sp,-0xf8` + delay-slot `move a3,a2` and resumes at 0x8011e364. */
-#define FPS_LOAD_ASM      "  lui   $7, 0x8714\n  lw    $7, 0x0100($7)\n"
-#define FPS_DEF_ASM       "0xea60"
-#define BR_LOAD_ASM       "  lui   $1, 0x8714\n  lw    $1, 0x033c($1)\n"
+ * `addiu sp,-0xf8` + delay-slot `move a3,a2` and resumes at 0x8011e364. The scratch loads use the
+ * same `lui 0x8034` base as Type D: 0x80345000 + the scratch offsets. */
+#define FPS_LOAD_ASM      "  lui   $7, 0x8034\n  lw    $7, 0x5100($7)\n"
+#define FPS_DEF_ASM       "0xd2f0"      /* stub fallback = 18 fps, matching FPS_DEFAULT (was stock 0xea60/20) */
+#define BR_LOAD_ASM       "  lui   $1, 0x8034\n  lw    $1, 0x533c($1)\n"
 #define BR_RET_ASM        "0x802405fc"
-#define QP_LOAD_ASM       "  lui   $3, 0x8714\n  lw    $3, 0x0338($3)\n"
+#define QP_LOAD_ASM       "  lui   $3, 0x8034\n  lw    $3, 0x5338($3)\n"
 #define QP_RET_ASM        "0x802410e8"
 #define COMPOSE_LOAD_ASM  "  lui   $t9,0x8010\n  ori   $t9,$t9,0xc184\n"
 #define ONTIMER_FRAME_ASM "0xF8"

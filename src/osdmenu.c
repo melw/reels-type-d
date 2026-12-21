@@ -249,8 +249,19 @@ extern uint32_t resolve(uint32_t h);                       /* 0x80006500 */
                                    * (hooked at 0x80240588). Fed from MENU[24] by osd_main -> the BR menu
                                    * item picks the bitrate without a reflash. */
 #endif
-/* Bitrate multiplier, menu-selectable: x1 (~8Mbps, stock) / x2 (~16) / x4 (~32). */
+/* Bitrate multiplier, menu-selectable: x1 (~8Mbps, stock) / x2 (~16) / x4 (~32).
+ * BR_DEF is the fallback when the persisted slot is empty/invalid; build.py --br-default
+ * overrides it so a card/rate test needs no menu input (Type E scratch is zeroed each boot). */
+#ifndef BR_DEF
 #define BR_DEF 4
+#endif
+/* FPS the menu falls back to when the persisted slot is empty/invalid, and what RST restores.
+ * build.py passes -DFPS_DEFAULT=<n> from the target module (target.FPS_DEFAULT); 18 is the default
+ * across all targets. Playback only -- capture is motor-paced, so fps does not change the
+ * bytes/second the card has to absorb; only BR and resolution do. */
+#ifndef FPS_DEFAULT
+#define FPS_DEFAULT 18
+#endif
 #define BR_OK(v) ((v) == 1u || (v) == 2u || (v) == 4u)
 #ifndef QPFLOOR_ADDR
 #define QPFLOOR_ADDR 0x80345338u  /* scratch: LIVE RC min-Qp floor. */
@@ -326,7 +337,15 @@ extern uint32_t set_gain(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3);   
 #define FPS_LOAD_ASM     "  lui   $7, 0x8034\n  lw    $7, 0x5100($7)\n"
 #endif
 #ifndef FPS_DEF_ASM
-#define FPS_DEF_ASM      "0xd2f0"
+#if FPS_DEFAULT == 16
+#define FPS_DEF_ASM      "0xbb80"      /* 16 * 3000 */
+#elif FPS_DEFAULT == 20
+#define FPS_DEF_ASM      "0xea60"      /* 20 * 3000 */
+#elif FPS_DEFAULT == 24
+#define FPS_DEF_ASM      "0x11940"     /* 24 * 3000 */
+#else
+#define FPS_DEF_ASM      "0xd2f0"      /* 18 * 3000 (Type D default) */
+#endif
 #endif
 #ifndef BR_LOAD_ASM
 #define BR_LOAD_ASM      "  lui   $1, 0x8034\n  lw    $1, 0x533c($1)\n"
@@ -473,9 +492,9 @@ static void apply_date(void) {
 }
 
 /* framerate stub: hooked at 0x1f20c8 (replaces `li a3,N; sw a3,0(a1)`). Reads N (=fps*3000) from
- * scratch FPS_VAL_ADDR (set each frame by osd_main from the menu setting), defaults to 54000 (18fps)
- * if unset, writes it to *(a1) (the record-rate field). Touches only a3 -> preserves the caller's
- * v0/etc used after the call. (a1=$5, a3=$7, ra=$31.) */
+ * scratch FPS_VAL_ADDR (set each frame by osd_main from the menu setting), defaults to FPS_DEF_ASM
+ * if unset (0xd2f0 = 18 fps), writes it to *(a1) (the record-rate
+ * field). Touches only a3 -> preserves the caller's v0/etc used after the call. (a1=$5, a3=$7, ra=$31.) */
 __asm__(
     ".set noreorder\n"
     ".globl fps_stub\n"
@@ -491,7 +510,25 @@ __asm__(
     ".set reorder\n"
 );
 #if RES_SEL
-/* Sync encode-mode idx0 (0x80ddc718/1c) from NVM_RES before GetMovieSizeWidth (0x80115710) returns,
+#ifndef RES_STATE_HI_ASM
+#define RES_STATE_HI_ASM "0x80e1"
+#endif
+#ifndef RES_STATE_LO_ASM
+#define RES_STATE_LO_ASM "-0x59dc"
+#endif
+#ifndef RES_NVM_LO_ASM
+#define RES_NVM_LO_ASM   "-0x5250"
+#endif
+#ifndef RES_TBL_HI_ASM
+#define RES_TBL_HI_ASM   "0x80de"
+#endif
+#ifndef RES_W_LO_ASM
+#define RES_W_LO_ASM     "-0x38e8"
+#endif
+#ifndef RES_H_LO_ASM
+#define RES_H_LO_ASM     "-0x38e4"
+#endif
+/* Sync encode-mode idx0 (RES_W_ADDR/RES_H_ADDR) from NVM_RES before GetMovieSizeWidth (0x80115710) returns,
  * so preview setup on entering the Record screen after boot already sees the persisted resolution
  * (osd_main runs only after preview frames start, which is too late for frame 0). */
 __asm__(
@@ -499,11 +536,11 @@ __asm__(
     ".set noat\n"
     ".globl res_width_hook\n"
     "res_width_hook:\n"
-    "  lui   $1, 0x80e1\n"
-    "  lbu   $8, -0x59dc($1)\n"   /* MOVIE_STATE_ADDR = 0x80e0a624 (10 = recording) */
+    "  lui   $1, " RES_STATE_HI_ASM "\n"
+    "  lbu   $8, " RES_STATE_LO_ASM "($1)\n"   /* MOVIE_STATE_ADDR (10 = recording) */
     "  ori   $9, $0, 10\n"
     "  beq   $8, $9, 8f\n"
-    "  lw    $8, -0x5250($1)\n"    /* NVM_RES = 0x80E0ADB0 (delay slot) */
+    "  lw    $8, " RES_NVM_LO_ASM "($1)\n"     /* NVM_RES (delay slot) */
     "  beqz  $8, 8f\n"
     "  ori   $9, $0, 1\n"
     "  bne   $8, $9, 7f\n"
@@ -516,9 +553,9 @@ __asm__(
     "  ori   $10, $0, 1728\n"
     "  ori   $11, $0, 1296\n"
     "6:\n"
-    "  lui   $1, 0x80de\n"
-    "  sw    $10, -0x38e8($1)\n"   /* 0x80ddc718 */
-    "  sw    $11, -0x38e4($1)\n"   /* 0x80ddc71c */
+    "  lui   $1, " RES_TBL_HI_ASM "\n"
+    "  sw    $10, " RES_W_LO_ASM "($1)\n"      /* RES_W_ADDR */
+    "  sw    $11, " RES_H_LO_ASM "($1)\n"      /* RES_H_ADDR */
     "8:\n"
     "  addiu $sp, $sp, -8\n"
     "  j     0x80115718\n"
@@ -594,12 +631,12 @@ __asm__(
     ".set reorder\n"
 );
 #endif
-/* load persisted FPS choice once per boot 16, 18, 20 or 24 (default 18) */
+/* load persisted FPS choice once per boot 16, 18, 20 or 24 (default FPS_DEFAULT: 18) */
 static void load_fps_once(void) {
     if (MENU[19]) return;
     MENU[19] = 1;
     uint32_t v = rd(NVM_FPSN);
-    MENU[17] = (v == 16 || v == 24 || (FPS_20 && v == 20)) ? v : 18;
+    MENU[17] = (v == 16 || v == 24 || (FPS_20 && v == 20)) ? v : FPS_DEFAULT;
 }
 #if RES_SEL
 /* load the persisted resolution once per boot. NVM stores 1=std, 2=native; 0/unset = build default. */
@@ -768,7 +805,7 @@ static void do_button(uint32_t code) {
         MENU[1] = 0;                             /* stop overriding -> back to stock WB preset */
         MENU[12] = 2026; MENU[13] = 1; MENU[14] = 1;   /* date back to 2026-01-01 */
         apply_date();                            /* persist + apply the reset date */
-        MENU[17] = 18; wr(NVM_FPSN, 18);         /* FPS back to default 18 */
+        MENU[17] = FPS_DEFAULT; wr(NVM_FPSN, FPS_DEFAULT);   /* FPS back to the build default */
 #if RES_SEL
         MENU[35] = (RES_DEF_WIDTH == (int)RES_STD_W) ? 1u : 0u;
         wr(NVM_RES, 0u);                         /* 0 = target default */
@@ -937,6 +974,54 @@ static void apply_wb(void) {
  *   T = wipes caught + repainted in OnTimer      E = wipes that reached osd_main (missed by OnTimer)
  * Readout on the tag line: "FW nnn Tx Ey". T rising, E ~0 => fixed. E rising => erase is elsewhere. */
 #define DIAG_ERASE 0   /* 1 = show the T/E/C/G diagnostic counters (build 266-268); the FIX itself is not gated */
+
+/* ---- SMR/Mdat diagnostic build (test only; build.py --smr-diag) -----------------------------
+ * The x3/x4 stall leaves the encoder/muxer frozen mid-frame and the file truncated at the last
+ * X-aligned chunk, but the static code leaves open WHICH runtime value hits its ceiling. This page
+ * prints the encoder bitstream object and the SMR ring directly. All values are relative to their
+ * own starts so a 4K screen capture reads them as plain KB numbers.
+ *
+ * Type D default addresses are the .302 values; targets/type_e_cfg.h overrides with .401. The
+ * SMedia BSS is the same layout shifted by 0xE20 (D = E + 0xE20). */
+#ifndef SMR_DIAG
+#define SMR_DIAG 0
+#endif
+#if SMR_DIAG
+#ifndef SMR_VIDTRIG
+#define SMR_VIDTRIG    0x80e3f820u  /* .302 pVidTrigObj stream 0, stride 32 */
+#endif
+#ifndef SMR_RING
+#define SMR_RING       0x80e3ed38u  /* .302 SMR ring ctx stream 0, stride 36 */
+#endif
+#ifndef SMR_X_ADDR
+#define SMR_X_ADDR     0x80e3f2bcu  /* .302 rollback/alignment window X */
+#endif
+#ifndef SMR_TASK_BYTES
+#define SMR_TASK_BYTES 0x80e3f2d0u  /* .302 per-task cumulative queued bytes */
+#endif
+#ifndef SMR_STOP_ADDR
+#define SMR_STOP_ADDR  0x80df1c70u  /* .302 global stop/error code */
+#endif
+#ifndef SMR_E6F8
+#define SMR_E6F8       0x80e3f518u  /* .302 stop/error flag set by stop trigger */
+#endif
+#ifndef SMR_FREE0
+#define SMR_FREE0      0x80e3f2f0u  /* .302 free-space helper word 0 */
+#endif
+#ifndef SMR_FREE4
+#define SMR_FREE4      0x80e3f2f4u  /* .302 free-space helper word 4 */
+#endif
+#ifndef SMR_QADD
+#define SMR_QADD       0x80e3d8ccu  /* .302 AddSavefileQueue per-stream state, stride 12 */
+#endif
+#ifndef SMR_QSTATE
+#define SMR_QSTATE     0x80e3f320u  /* .302 queue sequence/depth bookkeeping, stride 12 */
+#endif
+#ifndef SMR_QMOD
+#define SMR_QMOD       0x80df1dc4u  /* .302 per-stream queue modulo */
+#endif
+#endif
+
 #ifndef SENT_ADDR
 #define SENT_ADDR  0x80345340u  /* scratch: sentinel pixel offset + 1 (0 = invalid / not recording) */
 #endif
@@ -966,8 +1051,67 @@ static uint32_t glyph_px_off(int X, int Y, unsigned char c) {   /* offset+1 of f
         if (g[r] & (0x80 >> b)) return (uint32_t)((863 - (X + b)) * SH + (Y + r)) + 1u;
     return 0u;
 }
+#if SMR_DIAG
+static int chex8(volatile uint8_t *p0, int X, int Y, uint32_t v, uint8_t col) {
+    int i;
+    for (i = 7; i >= 0; i--) {
+        uint32_t d = (v >> (i * 4)) & 0xFu;
+        unsigned char c = (d < 10u) ? (unsigned char)('0' + d) : (unsigned char)('A' + (d - 10u));
+        cchar(p0, X, Y, c, col);
+        X += 7;
+    }
+    return X;
+}
+#endif
 static void draw_version(volatile uint8_t *p0);   /* defined with the warning-area helpers below */
 static void rend_p0(volatile uint8_t *p0, int clear) {
+#if SMR_DIAG
+    /* Full SMR/encoder diagnostic page: 28 rows, every row <=14 chars (7px font, SX=764 -> 100px).
+     * Raw 8-hex words for the pointer/state fields, decimal for frame/counter fields. */
+    int SX = 764, X, Y;
+    int nrows = 28;
+    uint32_t ctx = rd(CTX_ADDR);
+    int ctxok = (ctx >= 0x80000000u && ctx < 0xb0000000u);
+    uint32_t frm = ctxok ? *(volatile uint32_t *)(ctx + 0xd4u) : 0u;
+    uint32_t sz  = ctxok ? *(volatile uint32_t *)(ctx + 0xd8u) : 0u;
+    Y = 444 - (nrows - 1) * 13;
+    if (clear) cclr(p0, SX - 2, Y - 2, 100, nrows * 13 + 4, 0);
+    cstr(p0, SX, Y, "SMR DIAG", YEL); Y += 13;
+    X = cstr(p0, SX, Y, "Frm:", CYN); X = cnum(p0, X, Y, (int)frm, WHT);
+    X = cstr(p0, X, Y, " S:", CYN); cnum(p0, X, Y, (int)(*(volatile uint8_t *)MOVIE_STATE_ADDR), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Cum:", CYN); X = cnum(p0, X, Y, (int)(rd(CUMB_ADDR) >> 20), WHT);
+    cstr(p0, X, Y, "M", WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Sz:", CYN); X = cnum(p0, X, Y, (int)(sz >> 10), WHT);
+    X = cstr(p0, X, Y, "/", WHT); X = cnum(p0, X, Y, (int)(rd(SZMAX_ADDR) >> 10), WHT);
+    cstr(p0, X, Y, "K", WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Bs0:", CYN); chex8(p0, X, Y, rd(SMR_VIDTRIG + 0x00u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Bs4:", CYN); chex8(p0, X, Y, rd(SMR_VIDTRIG + 0x04u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Bs8:", CYN); chex8(p0, X, Y, rd(SMR_VIDTRIG + 0x08u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "BsC:", CYN); chex8(p0, X, Y, rd(SMR_VIDTRIG + 0x0Cu), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R00:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x00u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R04:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x04u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R08:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x08u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R0C:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x0Cu), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R10:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x10u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R14:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x14u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R18:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x18u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R1C:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x1Cu), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R20:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x20u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "X:", CYN);   chex8(p0, X, Y, rd(SMR_X_ADDR), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Tsk:", CYN); chex8(p0, X, Y, rd(SMR_TASK_BYTES), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Stp:", CYN); chex8(p0, X, Y, rd(SMR_STOP_ADDR), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "E6F8:", CYN); chex8(p0, X, Y, rd(SMR_E6F8), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Fr0:", CYN); chex8(p0, X, Y, rd(SMR_FREE0), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Fr4:", CYN); chex8(p0, X, Y, rd(SMR_FREE4), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Mod:", CYN); chex8(p0, X, Y, rd(SMR_QMOD), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "QA:", CYN);
+    X = cnum(p0, X, Y, (int)rd(SMR_QADD + 0x00u), WHT); X = cstr(p0, X, Y, "/", WHT);
+    X = cnum(p0, X, Y, (int)rd(SMR_QADD + 0x04u), WHT); X = cstr(p0, X, Y, "/", WHT);
+    cnum(p0, X, Y, (int)rd(SMR_QADD + 0x08u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "QE0:", CYN); chex8(p0, X, Y, rd(SMR_QSTATE + 0x00u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "QE4:", CYN); chex8(p0, X, Y, rd(SMR_QSTATE + 0x04u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "QE8:", CYN); chex8(p0, X, Y, rd(SMR_QSTATE + 0x08u), WHT);
+#else
     int SX = 764, X, Y;
     int wrv = rd(WB_R), wgv = rd(WB_G), wbv = rd(WB_B);
     int ex = rd(EXP_ADDR), gn = rd(AE_GAIN_ADDR);
@@ -1087,6 +1231,7 @@ static void rend_p0(volatile uint8_t *p0, int clear) {
         X = cstr(p0, X, Y, "Reset", WHT);
         cbr(p0, X, Y, MENU[0] == CUR_RST, "]", WHT);
     }
+#endif
 }
 int osd_main(void *a0, void *a1, void *a2, void *a3) {
 #if SCRATCH_INIT
@@ -1183,7 +1328,9 @@ int osd_main(void *a0, void *a1, void *a2, void *a3) {
 #endif
     /* Input gate = the real record flag (movie state 10) as well as the frm-advance latch. Presses are
      * counted by key_cb_hook, so none is lost between osd_main calls. */
+#if !SMR_DIAG
     handle_buttons(recording || *(volatile uint8_t *)MOVIE_STATE_ADDR == 10);   /* before stock WB */
+#endif
     int r = orig(a0, a1, a2, a3);        /* stock WB writes fixed gains */
     if (WB_OVERRIDE) apply_wb();         /* BISECT: gated -- see WB_OVERRIDE above */
     uint32_t ho = rd(DISP_HANDLE_ADDR);
@@ -1409,6 +1556,11 @@ void after_ontimer(void) {
      * the stock OnTimer (T13 vs E1 over ~1500 frames: OnTimer at ~2.5 Hz beat osd_main at 30 Hz nearly every
      * time, which is only possible if the wipe happens synchronously in the handler we run straight after).
      * The compose-blit repaint never sees these. Without this they return as a ~once-a-minute blink. */
+    /* SMR diagnostic build: keep the page live in OnTimer too, so the frozen-frame state (and any
+     * queue/ring drain after the encoder stops) is still on screen after osd_main stops being called. */
+#if SMR_DIAG
+    if (recording && p0) { rend_p0(p0, 1); draw_version(p0); }
+#endif
     if (recording && p0) {
         uint32_t so = rd(SENT_ADDR);
         if (so && p0[so - 1u] != CYN) {

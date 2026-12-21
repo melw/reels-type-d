@@ -1,6 +1,37 @@
 # User guide
 
-## Flashing
+## Running in test mode from the card (default distribution)
+
+The primary, recommended way to run and distribute the mod is **test mode** (T-mode) via the
+**universal card loader** `FW96658T.BIN`. One file works on supported installed firmware across Type D
+(`.302`, including videodoctor's build and FW 270–295, factory `.303` and `.304`) and Type E (`.401`).
+At power-on it reads the installed firmware, patches the matching build in RAM, and starts it. **It
+never writes the SPI flash**, so the installed firmware stays untouched and removing the card returns
+the unit to it.
+
+1. Use a **FAT32** microSD card of **32 GB or less**.
+2. Copy `FW96658T.BIN` to the card root. **Remove `FWDV280.BIN` from the root first:** if it is there, the
+   bootloader flashes it instead of running the card file. No `NVTDELFW` folder is needed.
+3. Safe-eject the card. With the Reels **powered off**, insert the card and power on. Booting from the card
+   takes slightly longer than booting from flash.
+4. Check the `FW <N>` number on the start-up screen / OSD. The mod runs while the card (or the file) is
+   present.
+5. To go back to the installed firmware, remove the card (or delete `FW96658T.BIN`) and cold-boot.
+
+Unknown installed firmware is left unchanged: the card shows `Unknown firmware` briefly, then starts the
+installed firmware normally. If the card program stops or the screen stays black, remove the card and
+cold-boot the unit; the installed firmware still boots. **Never put `LDDV280.BIN` on a card.**
+
+The universal card carries the per-target builds: `.303` and `.304` units have the runtime `Res` switch in
+the REC menu; `.302` units (including videodoctor's base and FW 270–295) use the fixed `type-d` build
+resolution (1600×1200 by default); Type E (`.401`) uses x4 bitrate, 18 fps, fixed resolution, and
+temporary settings that reset at each power-on. Type D settings are saved as usual. See
+[BUILDING.md](BUILDING.md#universal-card-loader-default-distribution) for what is in each target build.
+
+## Flashing (permanent install)
+
+The universal card loader above needs no flashing. Flash only if you want the mod permanently in the
+unit's own firmware (for example the `type-d-stock` build, which is not part of the universal card).
 
 You need a **FAT32** microSD card of **32 GB or less**. The bootloader can't read exFAT, which is what
 Windows gives larger cards by default.
@@ -26,17 +57,18 @@ never touches the boot path, so a bad build can always be reflashed from the car
 Your settings normally survive reflashing, because they live in the unit's settings memory, not in
 the firmware.
 
-## Card tools (no flashing)
+## Card tools (diagnostics, no flashing)
 
-The probe and dumper are card tools that run from `FW96658T.BIN` without touching the SPI flash:
+The type probe and SD flash dumper are diagnostic card programs that run from `FW96658T.BIN` without
+touching the SPI flash:
 
 - **Type probe** shows the installed firmware type, code and `Ver:` string. It is the quickest way to
   identify a unit. See [PROBE.md](PROBE.md).
 - **SD flash dumper** reads the 4 MB SPI flash and saves it as `DUMP.BIN` on the card. Keep the dump
   private: it contains settings and calibration data. See [DUMPER.md](DUMPER.md).
 
-`FWDV280.BIN` on the same card wins, so remove it before running either. The probe and dumper use the same
-filename; put only one on the card.
+`FWDV280.BIN` on the same card wins, so remove it before running any card file. The universal mod loader,
+probe and dumper all use the filename `FW96658T.BIN`; put only one on the card.
 
 ## The screen
 
@@ -48,7 +80,7 @@ only groups the rows. Every value has a text label.
 Edit in REC      reminder: settings can only be changed while recording
 WB gains:
  689,256,204     white balance gains (red, green, blue)
-Res:1600x1200    capture resolution
+Res:1600x1200    capture resolution (std 1600x1200; native builds 1728x1296)
 Gain:...         sensor gain
 Exp:...us        exposure time (ends in M when exposure is manual)
 Date:
@@ -61,6 +93,7 @@ Frm:1234         frames encoded so far
 WB gains:
 [689],256,204    [ ] = the value you are editing
 FPS: 18          frame rate written into the file
+Res:1728x1296    capture resolution (stock-base Type D; changes after the take stops)
 BR: x4           bitrate multiplier
 ASt: ON          reel-end auto-stop (off (M) while exposure is manual)
 Qp:22/16 f-      encoder Qp now / lowest this recording, then the Qp floor setting (- = off)
@@ -81,7 +114,8 @@ with the `FW` number is the most useful thing you can post.
 
 The menu **only works while recording.** In preview the stock firmware owns the buttons, so the mod
 can't use them there. The easy way: start a short throwaway recording, set everything up, stop, then
-capture for real. **Settings are saved** and survive a power cycle.
+capture for real. **Settings are saved** and survive a power cycle on Type D builds; Type E card builds
+currently keep them in cleared scratch, so they reset at each boot.
 
 | button | action |
 |---|---|
@@ -97,12 +131,13 @@ The `[ ]` brackets mark the value being edited.
 | setting | values | default | notes |
 |---|---|---|---|
 | **WB** R, G, B | 16–999 each | stock auto WB | Applied live, so you see the result straight away. The first press takes the current gains as its starting point, so nothing jumps (or 689,256,218 if the current gains look invalid) |
-| **FPS** | 18 / 16 | 18 | Playback rate written into the file. Takes effect on the **next** recording |
-| **BR** | x1 / x2 / x4 | x4 | x1 ≈ 8 Mb/s (stock), x2 ≈ 16, x4 ≈ 32. Takes effect on the next recording. |
+| **FPS** | 16 / 18 / 24 (stock-base Type D also offers 20) | 18 | Playback rate written into the file. Takes effect on the **next** recording |
+| **Res** | 1728x1296 (native) / 1600x1200 (std) | 1728x1296 on `type-d-stock`, `type-d-303`, `type-d-304` (Type E, videodoctor Type D: fixed at build) | Shown only on the stock-base Type D targets (`type-d-stock`, `type-d-303`, `type-d-304`). Applies after the current recording stops, before the next one starts; saved across power cycles. `Reset` returns to the build default |
+| **BR** | x1 / x2 / x4 | x4 | x1 ≈ 8 Mb/s (stock), x2 ≈ 16, x4 ≈ 32; the *file* bitrate scales with FPS (x2 is ≈15.5 Mb/s at 18 fps, ≈20.6 at 24), but FPS does not change how fast the card has to absorb data — only BR and resolution do. Takes effect on the next recording. |
 | **ASt** | ON / OFF | ON | Reel-end auto-stop. Turn it OFF if very faded or thin film gets stopped early |
 | **QpF** (the `f` value on the Qp row) | - (off), 15–22 | off | Advanced: leave it off. See below |
 | **Exp** | A (auto) / M, 20–33000 µs | A | See "Manual exposure" below |
-| **Date** | 1980-01-01 … 2100-12-31 | 2026-01-01 | Date stamp for new recordings. |
+| **Date** | 1980-01-01 … 2100-12-31 | 2026-01-01 | Date stamp for new recordings. This only writes the date into the RTC; there is no time-of-day setting and the RTC is not battery-backed, so the file's clock time is not synced to real time (and resets across power cycles). |
 | **Reset** | press any adjust button | | Everything back to the defaults above, WB back to stock auto, exposure back to A |
 
 **Qp floor (QpF).** Experimental. This sets a minimum for the encoder's quantiser. Off means stock
@@ -158,9 +193,21 @@ stalls at the same spot on one reel, record that reel at x2, or use Auto exposur
   consider x2 or split the recording in half.
 - **Sharpness** is optical: clean the lens and the film gate. The firmware can't sharpen a blurry
   image.
-- **Resolution:** the standard build is 1600×1200, cropped to the picture. A `native` build
-  (1728×1296) shows the whole film gate, sprocket holes included, with slightly more grain and detail.
-  See [BUILDING.md](BUILDING.md).
+- **Resolution:** two encode sizes:
+  - **1600x1200 (`std`)** — cropped to the picture;
+  - **1728x1296 (`native`)** — the whole film gate, sprocket holes included, with slightly more grain
+    and detail.
+
+  On **`type-d-stock`**, **`type-d-303`** and **`type-d-304`** the `Res` menu row switches between them
+  at runtime. Those targets start on native 1728x1296 unless built with `--resolution std`; the choice
+  is saved across power cycles, and `Reset` returns to the build default. A switch made while recording
+  takes effect after that recording stops, so the current file keeps the size it started with. Only the
+  encode-mode table is switched; the stock geometry getter runs unchanged at both sizes and the
+  videodoctor crop clamp is not applied.
+
+  On **`type-d`** (videodoctor's base) and **`type-e`** (`.401`) the size is fixed at build time by
+  `--resolution std|native` and there is no `Res` menu row. Both default to `std`. See
+  [BUILDING.md](BUILDING.md).
 
 ## Troubleshooting
 

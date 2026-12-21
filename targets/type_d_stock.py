@@ -7,7 +7,7 @@ firmware family and every mod hook site is byte-identical; the differences are t
 Free space: the stock image stores the 864x480 Kodak boot splash twice, byte for byte, and the
 splash selector is the only reference into the second slot. Pointing slot 2 at slot 1 (the same
 2-byte change videodoctor used) frees exactly 14,240 B (`0x37A0`) ending at the Dnine notice JPEG.
-The 13,392 B mod is linked there.
+The mod links there.
 
 The info splash is re-encoded into slot 1, so it must fit 14,240 B. That is tight (the stock logo
 alone is 14,239 B), but a 4:2:0 encode of the flat Kodak-yellow field keeps the text legible; the
@@ -19,7 +19,7 @@ zeroes the block and `osd_main` clears it once (`SCRATCH_INIT`).
 
 A larger splash would need slot 1 + slot 2 (24,384 B, contiguous) and the mod moved out of slot 2;
 the Dnine cave at `0x33A888` is not usable for the boot splash (repointing the boot selector there
-black-screens the device even with the stock Dnine JPEG, see `ai-docs/progress-log.md`).
+black-screens the device even with the stock Dnine JPEG, see `targets/type_d_stock/base/README.md`).
 
 Resolution: the stock `.302` table is native 1728x1296. The REC menu (and a NVM word) switches between
 native and std (1600x1200) between recordings; only the encode-mode table entry is switched, and the
@@ -28,13 +28,9 @@ tried on the 1600 path in builds 11-13, but it corrupted the stock 1600 preview;
 15 gave a clean 1600 preview and working recording, so it is not applied.) `--resolution` picks the
 initial default.
 
-Status: build 7 booted on a device but had a soft splash and a post-splash init delay; build 8
-(Dnine-cave splash, scratch in slot 1) black-screened; build 9 fixed the splash and clean shutdown
-but kept the delay with high-RAM scratch; build 10 moved scratch to the cached in-image block and is
-device-confirmed fast (instant motor/menu after the splash, clean power-off). Builds 11-15 added the
-runtime 1600x1200/1728x1296 switch and 20 fps; build 15 confirmed the 1600 preview is clean once the
-tried vd crop clamp is bypassed, and build 16 removes the clamp code (only the encode table switches).
-The stock base default remains native 1728x1296.
+Status: device-confirmed with fast boot, clean previews at both sizes, 20 fps,
+resolution switching and recordings (only the encode table switches). Default remains native
+1728x1296.
 """
 import hashlib
 import io
@@ -114,7 +110,7 @@ def constant_patches(img, opts):
         print("resolution: native 1728x1296 (stock encode table)")
 
     # Point the second boot-splash choice at the first slot, then clear the now-unreferenced slot so
-    # the mod can be linked into it. This is the only reference into the slot (see re-reference §14).
+    # the mod can be linked into it. This is the only reference into the slot.
     common.patch(img, DEDUPE_OFF, DEDUPE_OLD, DEDUPE_NEW, "splash selector (dedupe)")
     img[FREED_OFF:FREED_OFF + FREED_LEN] = bytes(FREED_LEN)
     print(f"splash dedupe: slot 2 -> slot 1, freed {FREED_LEN} B at 0x{0x80000000 + FREED_OFF:08x}")

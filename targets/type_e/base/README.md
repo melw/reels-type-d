@@ -24,8 +24,13 @@ It writes:
 
 ## Why this exact file
 
-The `.401` image has the same 16,196-byte bootloader and the same start-up/UI JPEG assets as Type D, but
-it is a real recompile: code and data addresses moved. Every Type E patch must be re-mapped to this
-image. The D free hole at file offset `0x34116c` (`0x8034116c`) is occupied here, so there is no in-image
-code placement. `--no-mod` keeps the proven splash-only full-image path; a mod build links to high RAM
-(`0x87100000`) and is loaded by `FW96658T.BIN` instead of being flashed.
+The `.401` image has the same 16,196-byte bootloader and the same duplicated boot-splash layout as
+Type D, but it is a real recompile: code and data addresses moved, and the Type D free hole now holds
+extra start-up/UI JPEGs and resource data. Every Type E patch must be re-mapped to this image.
+
+The D free hole at file offset `0x34116c` (`0x8034116c`) is occupied here, but the boot splash is
+stored twice; the same 2-byte selector dedupe as `type-d-stock` frees a 14,240 B in-image slot at
+`0x80336f20`, where a mod build links (13,200 B with the x4 default, 1,040 B before the Dnine notice).
+A mod build is loaded by `FW96658T.BIN` instead of being flashed, with scratch in the cached in-image block `0x80345000`. The `.401`
+address map and placement notes are in [`../docs/ADDRESSES.md`](../docs/ADDRESSES.md) and
+[`../docs/PLACEMENT.md`](../docs/PLACEMENT.md).
