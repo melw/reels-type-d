@@ -1,5 +1,8 @@
 <#
-  build.ps1 - build the Kodak Reels Type D firmware mod.
+  build.ps1 - build the Kodak Reels Type D firmware mod (single-target/legacy Windows build).
+
+  Default distribution: build the universal card loader with cross-platform build.py (Linux or
+  Windows+WSL):  python build.py --target universal --build <N>
 
   Pipeline:
     1. compile + link src/osdmenu.c        (WSL: mipsel-linux-gnu-gcc / ld)

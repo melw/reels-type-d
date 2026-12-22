@@ -38,34 +38,84 @@ extern uint32_t resolve(uint32_t h);                       /* 0x80006500 */
 #define RED 3
 #define SH  480
 
+/* ---- optional compile-time features (a target config header may override) ----------------- */
+#ifndef FPS_20
+#define FPS_20 0           /* 1 = include 20 fps in the FPS cycle (off by default) */
+#endif
+
+/* ---- per-target address map ---------------------------------------------------------------
+ * Everything below that differs between firmware families is guarded by #ifndef: the Type D
+ * values are the defaults, and a target config header (passed with -include) overrides them.
+ * Keeping the defaults here means the Type D build compiles exactly as it did before. */
+
 /* D button struct (uncached) */
+#ifndef BTN_CODE
 #define BTN_CODE 0xA0E8b7d0u
+#endif
+#ifndef BTN_HOLD
 #define BTN_HOLD 0xA0E8b7dcu
+#endif
 
 /* WB gain registers (+ shadow copy) */
+#ifndef WB_R
 #define WB_R 0x80F9075Cu
+#endif
+#ifndef WB_G
 #define WB_G 0x80F90760u
+#endif
+#ifndef WB_B
 #define WB_B 0x80F90764u
+#endif
+#ifndef WB_R2
 #define WB_R2 0x80F90768u
+#endif
+#ifndef WB_G2
 #define WB_G2 0x80F9076Cu
+#endif
+#ifndef WB_B2
 #define WB_B2 0x80F90770u
+#endif
 
 /* NVM persistent settings struct 0x80E0ADA4: stock uses words 0(EV)/1(Sharp)/2(Tint)/4(flag);
  * words 5,6,7 read 0 + never change with any stock setting -> FREE. Store WB R/G/B there.
  * (0,0,0) = "not set" -> don't auto-apply (valid gains are always > 0). */
+#ifndef NVM_R
 #define NVM_R 0x80E0ADB8u   /* word 5 */
+#endif
+#ifndef NVM_G
 #define NVM_G 0x80E0ADBCu   /* word 6 */
+#endif
+#ifndef NVM_B
 #define NVM_B 0x80E0ADC0u   /* word 7 */
+#endif
+#ifndef NVM_YEAR
 #define NVM_YEAR 0x80E0ADC4u /* word 8 */
+#endif
+#ifndef NVM_MON
 #define NVM_MON  0x80E0ADC8u /* word 9 */
+#endif
+#ifndef NVM_DAY
 #define NVM_DAY  0x80E0ADCCu /* word 10 */
+#endif
+#ifndef NVM_FPSN
 #define NVM_FPSN 0x80E0ADD0u /* word 11 = fps number (16, 18 or 24) */
+#endif
+#ifndef NVM_QPF
 #define NVM_QPF  0x80E0ADE0u /* word 15 = Qp floor, NEW semantics: 0 = OFF, else 15..22. */
+#endif
+#ifndef NVM_BR
 #define NVM_BR   0x80E0ADDCu /* word 14 = bitrate multiplier, ONLY 1/2/4 (0/unset/anything else -> BR_DEF). */
+#endif
+#ifndef NVM_AEXP
 #define NVM_AEXP  0x80E0ADE4u /* word 16 = manual exposure (us); 0/out of range = Auto (fresh unit reads 0) */
+#endif
+#ifndef NVM_AGAIN
 #define NVM_AGAIN 0x80E0ADE8u /* word 17 = gain captured when manual was entered (x100) */
+#endif
+#ifndef NVM_AST
 #define NVM_AST  0x80E0ADD8u /* word 13 = reel-end auto-stop. Stored as a DISABLE flag so a fresh unit
                               * (NVM reads 0) defaults to ON: 0/unset = ON, 1 = user turned it OFF. */
+#endif
 
 /* scratch state (reset every power-cycle):
  *   ST   @0x80345000 [0]=prev frm [1]=stall ticks [3]=warn-shown [4]=motor-fired [5]=clean-exit marker
@@ -80,13 +130,37 @@ extern uint32_t resolve(uint32_t h);                       /* 0x80006500 */
  *                    [24]=bitrate multiplier (1/2/4) [25]=bitrate-loaded-this-boot
  *                    [26]=was-recording latch (rising edge resets the Qp/Sz/Cum trackers)
  *                    [27..34]=manual exposure state (see "Manual exposure" below) */
+#ifndef ST
 #define ST   ((volatile uint32_t *)0x80345000u)   /* relocated (was 0x342700; code was creeping up) */
+#endif
+#ifndef MENU
 #define MENU ((volatile uint32_t *)0x80345020u)
+#endif
+/* Targets whose scratch is outside the firmware's zeroed BSS (e.g. the stock-base high-RAM block) set
+ * SCRATCH_INIT 1 in their config header: the first osd_main call clears the whole block once, so the
+ * load-once flags, cursor state and record latch cannot start from random DRAM. The magic word marks a
+ * block that this boot already cleared. */
+#ifndef SCRATCH_INIT
+#define SCRATCH_INIT 0
+#endif
+#if SCRATCH_INIT
+#ifndef SCRATCH_INIT_WORDS
+#define SCRATCH_INIT_WORDS 0x200u       /* 0x800 B = the usual scratch reservation */
+#endif
+#ifndef SCRATCH_MAGIC_IDX
+#define SCRATCH_MAGIC_IDX 0x1FFu        /* last word of that block, above every defined scratch field */
+#endif
+#ifndef SCRATCH_MAGIC
+#define SCRATCH_MAGIC 0x4B44534Bu       /* "KDSK" */
+#endif
+#endif
 #define STALL_THRESH 20         /* OnTimer ticks without a new frame before the REC STALLED warning.
                                  * OnTimer MEASURED at ~2-3 Hz (build 267: ~1 tick per encoded frame, worst
                                  * harmless hiccup = 2 ticks) */
 #define MOTOR_STOP_THRESH 30    /* ticks before the clean auto-stop, ~12 s. */
+#ifndef MOTOR_STOP_ADDR
 #define MOTOR_STOP_ADDR 0x80ddc670u  /* 0dan0's CORRECTED motor-stop (page 14; 0x80ddb670 was a typo) */
+#endif
 #define DELTA_SHOW 12           /* osd_main calls the sel-line adjust value stays (~2 s: osd_main runs
                                  * only ~0-8 times a second, measured FW 289) */
 #define REC_LATCH 4             /* osd_main calls the "recording" gate survives w/o a frm advance */
@@ -132,28 +206,45 @@ extern uint32_t resolve(uint32_t h);                       /* 0x80006500 */
 #define CUR_G    1
 #define CUR_B    2
 #define CUR_FPS  3
-#define CUR_BR   4       /* bitrate multiplier x1..x4 */
-#define CUR_AST  5       /* reel-end auto-stop ON/OFF toggle */
-#define CUR_QP   6       /* Qp floor: "-" (off) or 15..22 */
-#define CUR_EXP  7       /* exposure: Auto / Manual, on the Exp row */
+#define CUR_BR   4                    /* bitrate multiplier x1..x4 */
+#define CUR_AST  5                    /* reel-end auto-stop ON/OFF toggle */
+#define CUR_QP   6                    /* Qp floor: "-" (off) or 15..22 */
+#define CUR_EXP  7                    /* exposure: Auto / Manual, on the Exp row */
 #define CUR_YEAR 8
 #define CUR_MON  9
 #define CUR_DAY  10
-#define CUR_RST  11      /* "Reset" -- own row, last in the cycle */
+#define CUR_RST  11                   /* "Reset" -- own row, last in the cycle */
 #define CUR_MAX  11
 /* Set to 0 to draw ONLY in preview -> a ZERO-DRAWING window during recording.
  * Set back to 1 to restore the normal OSD. */
 #define OSD_DRAW_WHILE_REC 1
 /* Override stock WB controls. */
 #define WB_OVERRIDE 1
+#ifndef BR_VAL_ADDR
 #define BR_VAL_ADDR  0x8034533cu  /* scratch: LIVE bitrate multiplier, read by bitrate_stub at record-init
                                    * (hooked at 0x80240588). Fed from MENU[24] by osd_main -> the BR menu
                                    * item picks the bitrate without a reflash. */
-/* Bitrate multiplier, menu-selectable: x1 (~8Mbps, stock) / x2 (~16) / x4 (~32). */
+#endif
+/* Bitrate multiplier, menu-selectable: x1 (~8Mbps, stock) / x2 (~16) / x4 (~32).
+ * BR_DEF is the fallback when the persisted slot is empty/invalid; build.py --br-default
+ * overrides it so a card/rate test needs no menu input. */
+#ifndef BR_DEF
 #define BR_DEF 4
+#endif
+/* FPS the menu falls back to when the persisted slot is empty/invalid, and what RST restores.
+ * build.py passes -DFPS_DEFAULT=<n> from the target module (target.FPS_DEFAULT); 18 is the default
+ * across all targets. Playback only -- capture is motor-paced, so fps does not change the
+ * bytes/second the card has to absorb; only BR and resolution do. */
+#ifndef FPS_DEFAULT
+#define FPS_DEFAULT 18
+#endif
 #define BR_OK(v) ((v) == 1u || (v) == 2u || (v) == 4u)
+#ifndef QPFLOOR_ADDR
 #define QPFLOOR_ADDR 0x80345338u  /* scratch: LIVE RC min-Qp floor. */
+#endif
+#ifndef FPS_VAL_ADDR
 #define FPS_VAL_ADDR 0x80345100u  /* scratch: N=fps*3000 (48000/54000/72000); fps_stub reads it @record-init */
+#endif
 #define YEAR_COARSE 10  /* Left/Right step on the year field (+/- = fine ±1) */
 #define YEAR_MIN 1980   /* FAT 1980 floor */
 #define YEAR_MAX 2100
@@ -187,7 +278,75 @@ extern uint32_t set_gain(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3);   
  * the apply functions 0x802b620c / 0x802b61b4 write the register only if the bit is set. AE settled ->
  * no bits -> our value would never reach the sensor (seen on device: only the first press took effect).
  * So: in manual, set the bit ourselves; back in auto (MENU[32] bits), set it once to restore AE's own. */
+#ifndef AE_FLAGS
 #define AE_FLAGS 0x80f8245cu
+#endif
+/* Other stock globals read by the OSD/AE code. Type D defaults; a target header overrides. */
+#ifndef AE_CUR_EXP
+#define AE_CUR_EXP   0x80f82584u   /* AE's own exposure result (diagnostic + manual-entry seed) */
+#endif
+#ifndef AE_MODE
+#define AE_MODE      0x80f8258cu   /* AE mode field 1..4 (diagnostic) */
+#endif
+#ifndef AE_GAIN_ADDR
+#define AE_GAIN_ADDR 0x80f82598u   /* AE's own gain result (shown as "Gain") */
+#endif
+#ifndef RES_W_ADDR
+#define RES_W_ADDR   0x80ddc718u   /* encode mode table idx 0: width */
+#endif
+#ifndef RES_H_ADDR
+#define RES_H_ADDR   0x80ddc71cu   /* encode mode table idx 0: height */
+#endif
+#ifndef CTX_ADDR
+#define CTX_ADDR     0x80e974dcu   /* -> encoder context while a recording is set up */
+#endif
+#ifndef MOVIE_STATE_ADDR
+#define MOVIE_STATE_ADDR 0x80e0a624u  /* movie state byte: 10 = recording, 8 = preview */
+#endif
+#ifndef DISP_HANDLE_ADDR
+#define DISP_HANDLE_ADDR 0x80e08df0u  /* handle of display pool O1; resolve() gives the OSD buffer */
+#endif
+
+/* Inline-asm fragments that contain absolute addresses. The defaults below are the Type D text
+ * exactly as it was before the target split; a target header replaces these strings wholesale. */
+#ifndef FPS_LOAD_ASM
+#define FPS_LOAD_ASM     "  lui   $7, 0x8034\n  lw    $7, 0x5100($7)\n"
+#endif
+#ifndef FPS_DEF_ASM
+#if FPS_DEFAULT == 16
+#define FPS_DEF_ASM      "0xbb80"      /* 16 * 3000 */
+#elif FPS_20 && FPS_DEFAULT == 20
+#define FPS_DEF_ASM      "0xea60"      /* 20 * 3000 */
+#elif FPS_DEFAULT == 24
+#define FPS_DEF_ASM      "0x11940"     /* 24 * 3000 */
+#else
+#define FPS_DEF_ASM      "0xd2f0"      /* 18 * 3000 (default) */
+#endif
+#endif
+#ifndef BR_LOAD_ASM
+#define BR_LOAD_ASM      "  lui   $1, 0x8034\n  lw    $1, 0x533c($1)\n"
+#endif
+#ifndef BR_RET_ASM
+#define BR_RET_ASM       "0x80240590"
+#endif
+#ifndef QP_LOAD_ASM
+#define QP_LOAD_ASM      "  lui   $3, 0x8034\n  lw    $3, 0x5338($3)\n"
+#endif
+#ifndef QP_RET_ASM
+#define QP_RET_ASM       "0x8024107c"
+#endif
+#ifndef COMPOSE_LOAD_ASM
+#define COMPOSE_LOAD_ASM "  lui   $t9,0x8010\n  ori   $t9,$t9,0xc164\n"
+#endif
+#ifndef ONTIMER_FRAME_ASM
+#define ONTIMER_FRAME_ASM "0xF0"
+#endif
+#ifndef ONTIMER_PRE_ASM
+#define ONTIMER_PRE_ASM   "  sw    $30,0xe8($sp)\n"
+#endif
+#ifndef ONTIMER_RET_ASM
+#define ONTIMER_RET_ASM   "0x8011e34c"
+#endif
 /* In manual the AE still CALCULATES each cycle (0x801e4854, called only from 0x802b6bdc). It sees the
  * picture at OUR exposure, and if that is darker than it wants, its result climbs without limit: open
  * loop. Besides exposure/gain the result has a 3rd field (0x80f8258c, mode 1..4), applied via
@@ -219,13 +378,27 @@ uint32_t ae_calc_hook(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32
 #endif
 #if ZOOM_FIX
 extern void fa_apply(void);              /* 0x8011eaa0 */
+#ifndef ZREAPPLY
 #define ZREAPPLY 0x80345360u             /* scratch: 1 = out of range seen on the previous tick */
+#endif
+#ifndef DG_CALLS
 #define DG_CALLS 0x80345368u             /* scratch (FRAME_DIAG): osd_main calls since the last OnTimer tick */
+#endif
+#ifndef DG_CPT
 #define DG_CPT   0x8034536cu             /* scratch (FRAME_DIAG): osd_main calls in the last full tick */
+#endif
+#ifndef DG_HCUR
 #define DG_HCUR  0x80345370u             /* scratch (FRAME_DIAG): highest hold value in the current press */
+#endif
+#ifndef DG_HLAST
 #define DG_HLAST 0x80345374u             /* scratch (FRAME_DIAG): highest hold value of the last press */
+#endif
+#ifndef FA_TYPE
 #define FA_TYPE  0x80E09F24u             /* guiFlimType: 0/1 = the two film types */
+#endif
+#ifndef FA_PARAMS
 #define FA_PARAMS 0x80E09F3Cu            /* sFrameParams[type], 12 bytes: +0 DzoomIdx, +4 Offset_X, +8 Offset_Y */
+#endif
 extern void fa_set_x(uint32_t type, int v);   /* 0x801263a8: saved UI setting */
 extern void fa_set_y(uint32_t type, int v);   /* 0x8012640c */
 /* Measured on device (FW 281-285): the usable offset range shrinks by 2 per zoom step below Z3 --
@@ -285,7 +458,9 @@ uint32_t ae_gain_hook(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3) {
  * 0xb0060010/04; sig (year,month,day,0), returns 0 on success). Verified on device build 170: stamps
  * the recorded file's date. We store y/m/d in NVM (words 8/9/10) + MENU[12..14], apply at boot + on
  * every edit. RTC not battery-backed -> "set-and-sticks" (reapply each boot). */
+#ifndef SETDATE_ADDR
 #define SETDATE_ADDR 0x80069ea0u
+#endif
 typedef int (*setdate_fn)(int y, int m, int d, int a4);
 static void apply_date(void) {
     wr(NVM_YEAR, MENU[12]); wr(NVM_MON, MENU[13]); wr(NVM_DAY, MENU[14]);   /* persist */
@@ -293,18 +468,17 @@ static void apply_date(void) {
 }
 
 /* framerate stub: hooked at 0x1f20c8 (replaces `li a3,N; sw a3,0(a1)`). Reads N (=fps*3000) from
- * scratch FPS_VAL_ADDR (set each frame by osd_main from the menu setting), defaults to 54000 (18fps)
- * if unset, writes it to *(a1) (the record-rate field). Touches only a3 -> preserves the caller's
- * v0/etc used after the call. (a1=$5, a3=$7, ra=$31.) */
+ * scratch FPS_VAL_ADDR (set each frame by osd_main from the menu setting), defaults to FPS_DEF_ASM
+ * if unset (0xd2f0 = 18 fps), writes it to *(a1) (the record-rate
+ * field). Touches only a3 -> preserves the caller's v0/etc used after the call. (a1=$5, a3=$7, ra=$31.) */
 __asm__(
     ".set noreorder\n"
     ".globl fps_stub\n"
     "fps_stub:\n"
-    "  lui   $7, 0x8034\n"
-    "  lw    $7, 0x5100($7)\n"     /* a3 = *(0x80345100) = N */
+    FPS_LOAD_ASM
     "  bnez  $7, 1f\n"
     "  nop\n"
-    "  ori   $7, $0, 0xd2f0\n"     /* default 54000 (18fps) if scratch unset */
+    "  ori   $7, $0, " FPS_DEF_ASM "\n"     /* default if scratch unset */
     "1:\n"
     "  sw    $7, 0($5)\n"          /* *(a1) = N */
     "  jr    $31\n"
@@ -324,8 +498,7 @@ __asm__(
     ".set noat\n"
     ".globl bitrate_stub\n"
     "bitrate_stub:\n"
-    "  lui   $1, 0x8034\n"
-    "  lw    $1, 0x533c($1)\n"   /* at = live bitrate multiplier (1/2/4) */
+    BR_LOAD_ASM
     "  sltiu $4, $1, 5\n"   /* a0 = (m<5)?   a0 is DEAD here (0x240590 reloads it) */
     "  beqz  $4, 9f\n"   /* m >= 5 -> default */
     "  nop\n"
@@ -342,7 +515,7 @@ __asm__(
     "  bnez  $1, 3b\n"   /* v1 = base*m, shifts+adds only; m=4 gives raw<<5 == the original x4 patch */
     "  nop\n"
     "  sw    $3, 0x50($16)\n"   /* redo the store with the correct bitrate */
-    "  j     0x80240590\n"
+    "  j     " BR_RET_ASM "\n"
     "  nop\n"
     ".set at\n"
     ".set reorder\n"
@@ -363,8 +536,7 @@ __asm__(
     ".set noreorder\n"
     ".globl qpfloor_stub\n"
     "qpfloor_stub:\n"
-    "  lui   $3, 0x8034\n"
-    "  lw    $3, 0x5338($3)\n"   /* v1 = live floor (QPFLOOR_ADDR); 10 = OFF/stock */
+    QP_LOAD_ASM
     "  sltiu $5, $3, 10\n"   /* a1 = (floor < 10) */
     "  bnez  $5, 9f\n"   /* below stock -> use stock */
     "  nop\n"
@@ -375,17 +547,18 @@ __asm__(
     "  ori   $3, $0, 10\n"   /* unset / out of range -> the stock constant, clamp inert */
     "8:\n"
     "  slt   $5, $20, $3\n"   /* a1 = (cap < floor)  [s4 = $20] */
-    "  j     0x8024107c\n"   /* back into the RC at `movz v1,s4,a1` */
+    "  j     " QP_RET_ASM "\n"   /* back into the RC at `movz v1,s4,a1` */
     "  nop\n"
     ".set reorder\n"
 );
 #endif
-/* load persisted FPS choice once per boot 16, 18 or 24 (default 18) */
+/* load persisted FPS choice once per boot: 16, 18 or 24 (optionally 20 via FPS_20), default
+ * FPS_DEFAULT (18). */
 static void load_fps_once(void) {
     if (MENU[19]) return;
     MENU[19] = 1;
     uint32_t v = rd(NVM_FPSN);
-    MENU[17] = (v == 16 || v == 24) ? v : 18;
+    MENU[17] = (v == 16 || v == 24 || (FPS_20 && v == 20)) ? v : FPS_DEFAULT;
 }
 /* load the persisted Qp floor once per boot. 0 = OFF; anything outside 15..22 also falls back to OFF. */
 static void load_qpf_once(void) {
@@ -447,9 +620,15 @@ static int cfix(volatile uint8_t *p0, int X, int Y, int v, int nd, uint8_t col) 
  * (0x8023af10) reports them: it calls the function pointer at KEY_CB as cb(1, 1, newlyPressedBits) once
  * per debounced press. We put key_cb_hook in that pointer (re-checked every osd_main call), count the
  * press, and pass the call on unchanged. handle_buttons then replays every counted press. */
+#ifndef KEY_CB
 #define KEY_CB   0x80E8B7E0u            /* stock key-event callback pointer */
+#endif
+#ifndef KCB_ORIG
 #define KCB_ORIG 0x80345378u            /* scratch: the stock callback we wrapped */
+#endif
+#ifndef KQ
 #define KQ       ((volatile uint32_t *)0x80345380u)   /* scratch: pending presses per key, 6 words */
+#endif
 static const uint32_t kq_bits[6] = { 0x001, 0x002, 0x004, 0x008, 0x100, 0x200 };  /* Up Dn L R - + */
 uint32_t key_cb_hook(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3) {
     uint32_t (*orig)(uint32_t, uint32_t, uint32_t, uint32_t) =
@@ -484,10 +663,15 @@ static void do_button(uint32_t code) {
     else return;                                       /* other buttons ignored */
 
     MENU[2] = 1;
-    if (MENU[0] == CUR_FPS) {                    /* FPS: toggle 16 <-> 18 <-> 24 */
+    if (MENU[0] == CUR_FPS) {                    /* FPS: toggle 16 <-> 18 <-> 24 (20 only if FPS_20) */
         int v = (int)MENU[17];
+#if FPS_20
+        if (dir > 0) v = (v == 16) ? 18 : ((v == 18) ? 20 : ((v == 20) ? 24 : 16));
+        else         v = (v == 24) ? 20 : ((v == 20) ? 18 : ((v == 18) ? 16 : 24));
+#else
         if (dir > 0) v = (v == 16) ? 18 : ((v == 18) ? 24 : 16);
         else         v = (v == 24) ? 18 : ((v == 16) ? 24 : 16);
+#endif
         MENU[17] = (uint32_t)v;
         wr(NVM_FPSN, MENU[17]);                  /* persist */
         MENU[8] = 0;                             /* no sel-delta for a toggle */
@@ -521,7 +705,7 @@ static void do_button(uint32_t code) {
         MENU[1] = 0;                             /* stop overriding -> back to stock WB preset */
         MENU[12] = 2026; MENU[13] = 1; MENU[14] = 1;   /* date back to 2026-01-01 */
         apply_date();                            /* persist + apply the reset date */
-        MENU[17] = 18; wr(NVM_FPSN, 18);         /* FPS back to default 18 */
+        MENU[17] = FPS_DEFAULT; wr(NVM_FPSN, FPS_DEFAULT);   /* FPS back to the build default */
         MENU[22] = 1; wr(NVM_AST, 0);            /* reel-end auto-stop back to default ON */
         MENU[20] = QPF_DEF; wr(NVM_QPF, QPF_DEF); /* Qp floor back to OFF */
         MENU[24] = BR_DEF; wr(NVM_BR, BR_DEF);   /* bitrate back to default x4 */
@@ -539,7 +723,7 @@ static void do_button(uint32_t code) {
         }
         if (!MENU[27]) {
             uint32_t e = MENU[30], g = MENU[31];
-            if (e < AE_EXP_MIN || e > AE_EXP_MAX) e = rd(0x80f82584u);
+            if (e < AE_EXP_MIN || e > AE_EXP_MAX) e = rd(AE_CUR_EXP);
             if (e < AE_EXP_MIN || e > AE_EXP_MAX) e = 500u;
             if (g < 100u || g > 1600u) g = 100u;
             MENU[28] = e; MENU[29] = g; MENU[27] = 1;
@@ -625,7 +809,9 @@ static void apply_wb(void) {
  * Measured on device: no reel (bare white backlight) ~118us; gray leader (reel start/end) ~204us;
  * real footage ~340us (lightest) .. ~1000us (darkest). Low Exp = blank. ARM on real footage first so
  * the START leader can't trigger, then N consecutive blank frames at the END = reel ran out. */
+#ifndef EXP_ADDR
 #define EXP_ADDR   0x80f82594u
+#endif
 #define BLANK_EXP  150u    /* Exp below this = NO FILM (bare white backlight ~118us). NOT the gray leader
                             * (~204us): bright white FOOTAGE overlaps it (~203us, and briefly dips to ~158us
                             * on very white frames) so exposure can't separate them. Anchor on the distinct
@@ -636,28 +822,44 @@ static void apply_wb(void) {
 #define BLANK_WARN 2u      /* show the reel-end warning after this many consecutive blank frames */
 #define BLANK_STOP 20u     /* auto-stop after this many consecutive blank frames (~10s @ ~2 enc-fps); the
                             * margin also guards against a long bright footage shot false-triggering */
+#ifndef BLK_ARMED
 #define BLK_ARMED  0x80345300u  /* scratch: 1 once real footage was seen this recording */
+#endif
+#ifndef BLK_COUNT
 #define BLK_COUNT  0x80345304u  /* scratch: consecutive blank-frame run length */
+#endif
+#ifndef BLK_DONE
 #define BLK_DONE   0x80345308u  /* scratch: 1 after a reel-end auto-stop -> persist the "REEL ENDED"
                                  * message in preview (so an away user sees what happened); cleared when
                                  * the next recording starts */
+#endif
+#ifndef QPMIN_ADDR
 #define QPMIN_ADDR 0x80345310u  /* scratch: lowest raw Qp seen this recording (diagnostic; a frozen screen
                                  * then shows how low Qp went before a freeze). Reset to 99 when not recording. */
+#endif
+#ifndef SZMAX_ADDR
 #define SZMAX_ADDR 0x80345328u  /* scratch: max per-frame encoded size (bytes) this recording. The size is
                                  * *(ctx+0xd8) (device-confirmed: updates per frame, ~170-300KB at x4). A huge
                                  * max just before a freeze = encoder output-buffer overrun. Reset when idle. */
+#endif
+#ifndef CUMB_ADDR
 #define CUMB_ADDR  0x8034532cu  /* scratch: cumulative encoded bytes this recording (+= *(ctx+0xd8) each new
                                  * frame). Shown in MiB. Reveals if a freeze clusters at a byte boundary (file
                                  * 2/4GiB, or an SD allocation-unit / FAT boundary). 32-bit OK (<4GiB cap). */
+#endif
+#ifndef QPRAW_ADDR
 #define QPRAW_ADDR 0x80345330u  /* scratch: raw PRE-clamp current Qp -- the value the rate-control actually
                                  * chose this frame, before our floor clamp overwrites ctx+0x94. Shown as the
                                  * Qp "cur" so a freeze photo reveals the TRUE Qp on the frozen frame (the old
                                  * "cur" read ctx+0x94 AFTER the clamp -> cosmetically pinned to the floor). */
+#endif
+#ifndef SEED_ADDR
 #define SEED_ADDR  0x80345334u  /* scratch: the 3 per-frame-type Qp SEED bytes ctx+0x91/0x92/0x93 packed
                                  * (b0|b1<<8|b2<<16), captured BEFORE we raise them. RC-init copies a seed ->
                                  * ctx+0x94 each frame, so the seeds are the real min-Qp lever (RE build 241).
                                  * Diagnostic: if these read 20-30 while driven Qp shows 15-16 -> a hidden
                                  * ctx+0x94 writer exists (seeds aren't the whole story). */
+#endif
 
 /* ---- ERASE CATCHER (diagnostic build 266) --------------------------------------------------
  * Residual known since build 144: in RECORDING the stock UI occasionally wipes our OSD for ~1 frame --
@@ -668,31 +870,150 @@ static void apply_wb(void) {
  *   T = wipes caught + repainted in OnTimer      E = wipes that reached osd_main (missed by OnTimer)
  * Readout on the tag line: "FW nnn Tx Ey". T rising, E ~0 => fixed. E rising => erase is elsewhere. */
 #define DIAG_ERASE 0   /* 1 = show the T/E/C/G diagnostic counters (build 266-268); the FIX itself is not gated */
+
+/* ---- SMR/Mdat diagnostic build (test only; build.py --smr-diag) -----------------------------
+ * The x3/x4 stall leaves the encoder/muxer frozen mid-frame and the file truncated at the last
+ * X-aligned chunk, but the static code leaves open WHICH runtime value hits its ceiling. This page
+ * prints the encoder bitstream object and the SMR ring directly. All values are relative to their
+ * own starts so a 4K screen capture reads them as plain KB numbers.
+ *
+ * Type D default addresses are the .302 values; targets/type_e_cfg.h overrides with .401. The
+ * SMedia BSS is the same layout shifted by 0xE20 (D = E + 0xE20). */
+#ifndef SMR_DIAG
+#define SMR_DIAG 0
+#endif
+#if SMR_DIAG
+#ifndef SMR_VIDTRIG
+#define SMR_VIDTRIG    0x80e3f820u  /* .302 pVidTrigObj stream 0, stride 32 */
+#endif
+#ifndef SMR_RING
+#define SMR_RING       0x80e3ed38u  /* .302 SMR ring ctx stream 0, stride 36 */
+#endif
+#ifndef SMR_X_ADDR
+#define SMR_X_ADDR     0x80e3f2bcu  /* .302 rollback/alignment window X */
+#endif
+#ifndef SMR_TASK_BYTES
+#define SMR_TASK_BYTES 0x80e3f2d0u  /* .302 per-task cumulative queued bytes */
+#endif
+#ifndef SMR_STOP_ADDR
+#define SMR_STOP_ADDR  0x80df1c70u  /* .302 global stop/error code */
+#endif
+#ifndef SMR_E6F8
+#define SMR_E6F8       0x80e3f518u  /* .302 stop/error flag set by stop trigger */
+#endif
+#ifndef SMR_FREE0
+#define SMR_FREE0      0x80e3f2f0u  /* .302 free-space helper word 0 */
+#endif
+#ifndef SMR_FREE4
+#define SMR_FREE4      0x80e3f2f4u  /* .302 free-space helper word 4 */
+#endif
+#ifndef SMR_QADD
+#define SMR_QADD       0x80e3d8ccu  /* .302 AddSavefileQueue per-stream state, stride 12 */
+#endif
+#ifndef SMR_QSTATE
+#define SMR_QSTATE     0x80e3f320u  /* .302 queue sequence/depth bookkeeping, stride 12 */
+#endif
+#ifndef SMR_QMOD
+#define SMR_QMOD       0x80df1dc4u  /* .302 per-stream queue modulo */
+#endif
+#endif
+
+#ifndef SENT_ADDR
 #define SENT_ADDR  0x80345340u  /* scratch: sentinel pixel offset + 1 (0 = invalid / not recording) */
+#endif
+#ifndef CNT_T_ADDR
 #define CNT_T_ADDR 0x80345344u  /* scratch: wipes caught + repainted in OnTimer */
+#endif
+#ifndef CNT_E_ADDR
 #define CNT_E_ADDR 0x80345348u  /* scratch: wipes first seen by osd_main (missed by OnTimer) */
+#endif
 /* STALL-MARGIN measurement (build 267). The stall thresholds are in OnTimer TICKS, and the tick rate has
  * never been measured -- "20 ticks ~= 1s" was an estimate. So measure, per recording:
  *   A = average ticks per encoded frame (the NORMAL gap)       G = largest gap that RECOVERED, in ticks
  * MOTOR_STOP_THRESH / A = how many normal frame-gaps we tolerate; G / A = worst hiccup that was harmless.
  * Shown on a second line under the build tag while DIAG_ERASE is on. */
+#ifndef CNT_C_ADDR
 #define CNT_C_ADDR 0x80345354u  /* scratch: wipes caught + repainted right after the compose blit */
+#endif
+#ifndef GAPMAX_ADDR
 #define GAPMAX_ADDR 0x8034534cu /* scratch: largest recovered inter-frame gap this recording (ticks) */
+#endif
+#ifndef TICKS_ADDR
 #define TICKS_ADDR  0x80345350u /* scratch: OnTimer ticks elapsed this recording */
+#endif
 static uint32_t glyph_px_off(int X, int Y, unsigned char c) {   /* offset+1 of first lit pixel of c at (X,Y) */
     const unsigned char *g = &g_font[c * 12]; int r, b;
     for (r = 0; r < 12; r++) for (b = 0; b < 8; b++)
         if (g[r] & (0x80 >> b)) return (uint32_t)((863 - (X + b)) * SH + (Y + r)) + 1u;
     return 0u;
 }
+#if SMR_DIAG
+static int chex8(volatile uint8_t *p0, int X, int Y, uint32_t v, uint8_t col) {
+    int i;
+    for (i = 7; i >= 0; i--) {
+        uint32_t d = (v >> (i * 4)) & 0xFu;
+        unsigned char c = (d < 10u) ? (unsigned char)('0' + d) : (unsigned char)('A' + (d - 10u));
+        cchar(p0, X, Y, c, col);
+        X += 7;
+    }
+    return X;
+}
+#endif
 static void draw_version(volatile uint8_t *p0);   /* defined with the warning-area helpers below */
 static void rend_p0(volatile uint8_t *p0, int clear) {
+#if SMR_DIAG
+    /* Full SMR/encoder diagnostic page: 28 rows, every row <=14 chars (7px font, SX=764 -> 100px).
+     * Raw 8-hex words for the pointer/state fields, decimal for frame/counter fields. */
+    int SX = 764, X, Y;
+    int nrows = 28;
+    uint32_t ctx = rd(CTX_ADDR);
+    int ctxok = (ctx >= 0x80000000u && ctx < 0xb0000000u);
+    uint32_t frm = ctxok ? *(volatile uint32_t *)(ctx + 0xd4u) : 0u;
+    uint32_t sz  = ctxok ? *(volatile uint32_t *)(ctx + 0xd8u) : 0u;
+    Y = 444 - (nrows - 1) * 13;
+    if (clear) cclr(p0, SX - 2, Y - 2, 100, nrows * 13 + 4, 0);
+    cstr(p0, SX, Y, "SMR DIAG", YEL); Y += 13;
+    X = cstr(p0, SX, Y, "Frm:", CYN); X = cnum(p0, X, Y, (int)frm, WHT);
+    X = cstr(p0, X, Y, " S:", CYN); cnum(p0, X, Y, (int)(*(volatile uint8_t *)MOVIE_STATE_ADDR), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Cum:", CYN); X = cnum(p0, X, Y, (int)(rd(CUMB_ADDR) >> 20), WHT);
+    cstr(p0, X, Y, "M", WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Sz:", CYN); X = cnum(p0, X, Y, (int)(sz >> 10), WHT);
+    X = cstr(p0, X, Y, "/", WHT); X = cnum(p0, X, Y, (int)(rd(SZMAX_ADDR) >> 10), WHT);
+    cstr(p0, X, Y, "K", WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Bs0:", CYN); chex8(p0, X, Y, rd(SMR_VIDTRIG + 0x00u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Bs4:", CYN); chex8(p0, X, Y, rd(SMR_VIDTRIG + 0x04u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Bs8:", CYN); chex8(p0, X, Y, rd(SMR_VIDTRIG + 0x08u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "BsC:", CYN); chex8(p0, X, Y, rd(SMR_VIDTRIG + 0x0Cu), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R00:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x00u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R04:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x04u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R08:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x08u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R0C:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x0Cu), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R10:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x10u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R14:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x14u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R18:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x18u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R1C:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x1Cu), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "R20:", CYN); chex8(p0, X, Y, rd(SMR_RING + 0x20u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "X:", CYN);   chex8(p0, X, Y, rd(SMR_X_ADDR), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Tsk:", CYN); chex8(p0, X, Y, rd(SMR_TASK_BYTES), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Stp:", CYN); chex8(p0, X, Y, rd(SMR_STOP_ADDR), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "E6F8:", CYN); chex8(p0, X, Y, rd(SMR_E6F8), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Fr0:", CYN); chex8(p0, X, Y, rd(SMR_FREE0), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Fr4:", CYN); chex8(p0, X, Y, rd(SMR_FREE4), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "Mod:", CYN); chex8(p0, X, Y, rd(SMR_QMOD), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "QA:", CYN);
+    X = cnum(p0, X, Y, (int)rd(SMR_QADD + 0x00u), WHT); X = cstr(p0, X, Y, "/", WHT);
+    X = cnum(p0, X, Y, (int)rd(SMR_QADD + 0x04u), WHT); X = cstr(p0, X, Y, "/", WHT);
+    cnum(p0, X, Y, (int)rd(SMR_QADD + 0x08u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "QE0:", CYN); chex8(p0, X, Y, rd(SMR_QSTATE + 0x00u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "QE4:", CYN); chex8(p0, X, Y, rd(SMR_QSTATE + 0x04u), WHT); Y += 13;
+    X = cstr(p0, SX, Y, "QE8:", CYN); chex8(p0, X, Y, rd(SMR_QSTATE + 0x08u), WHT);
+#else
     int SX = 764, X, Y;
     int wrv = rd(WB_R), wgv = rd(WB_G), wbv = rd(WB_B);
-    int ex = rd(0x80f82594u), gn = rd(0x80f82598u);
+    int ex = rd(EXP_ADDR), gn = rd(AE_GAIN_ADDR);
     if (MENU[27]) { ex = (int)MENU[28]; gn = (int)MENU[29]; }   /* manual: show what we apply */
-    int resw = rd(0x80ddc718u), resh = rd(0x80ddc71cu);
-    uint32_t ctx = rd(0x80e974dcu);
+    int resw = rd(RES_W_ADDR), resh = rd(RES_H_ADDR);
+    uint32_t ctx = rd(CTX_ADDR);
     int rec = (ctx >= 0x80000000u && ctx < 0xb0000000u);
     int qp = 0, frm = 0;
     if (rec) {
@@ -703,10 +1024,10 @@ static void rend_p0(volatile uint8_t *p0, int clear) {
      * (ctx valid) LINGERS in preview after a stop, which keeps the diagnostics on screen on purpose -- but
      * the menu only takes input while recording, so the [ ] cursor and the Reset row are drawn only when
      * live. Otherwise a hint row says where editing works (users read the stale brackets as a live menu). */
-    int live = rec && (*(volatile uint8_t *)0x80e0a624u == 10);
+    int live = rec && (*(volatile uint8_t *)MOVIE_STATE_ADDR == 10);
     int wbsel = live && MENU[0] <= CUR_B;       /* any WB channel selected -> drop the indent for [ ] */
     int dtsel = live && MENU[0] >= CUR_YEAR && MENU[0] <= CUR_DAY;
-    int nrows = rec ? 14 : 8;   /* rec layout: Reset row (live) or hint row (stopped); preview: + hint row */
+    int nrows = rec ? 14 : 8;                /* rec layout: Reset row (live) or hint row (stopped); preview: + hint row */
     Y = 444 - (nrows - 1) * 13;
     if (clear) cclr(p0, SX - 2, Y - 2, 100, nrows * 13 + 4, 0);   /* 0 = repaint over an already-wiped area */
     if (!live) { cstr(p0, SX, Y, "Edit in REC", WHT); Y += 13; }   /* 11 chars; 14 ("Edit: REC only") clipped the last letter on the LCD */
@@ -760,8 +1081,8 @@ static void rend_p0(volatile uint8_t *p0, int clear) {
         X = cstr(p0, SX, Y, "Cum:", QPC); X = cnum(p0, X, Y, (int)(rd(CUMB_ADDR) >> 20), QPC);
         cstr(p0, X, Y, "M", QPC); Y += 13;
 #if AE_DIAG
-        if (MENU[27]) { X = cstr(p0, SX, Y, "w:", CYN); X = cnum(p0, X, Y, (int)rd(0x80f82584u), CYN);
-                        X = cstr(p0, X, Y, " m:", CYN); cnum(p0, X, Y, (int)rd(0x80f8258cu), CYN); Y += 13; }
+        if (MENU[27]) { X = cstr(p0, SX, Y, "w:", CYN); X = cnum(p0, X, Y, (int)rd(AE_CUR_EXP), CYN);
+                        X = cstr(p0, X, Y, " m:", CYN); cnum(p0, X, Y, (int)rd(AE_MODE), CYN); Y += 13; }
         else
 #endif
         { X = cstr(p0, SX, Y, "Gain:", CYN); cnum(p0, X, Y, gn, CYN); Y += 13; }
@@ -793,9 +1114,16 @@ static void rend_p0(volatile uint8_t *p0, int clear) {
         X = cstr(p0, X, Y, "Reset", WHT);
         cbr(p0, X, Y, MENU[0] == CUR_RST, "]", WHT);
     }
+#endif
 }
 int osd_main(void *a0, void *a1, void *a2, void *a3) {
-    uint32_t ctx = rd(0x80e974dcu);
+#if SCRATCH_INIT
+    if (ST[SCRATCH_MAGIC_IDX] != SCRATCH_MAGIC) {
+        for (uint32_t i = 0; i < SCRATCH_INIT_WORDS; i++) ST[i] = 0;
+        ST[SCRATCH_MAGIC_IDX] = SCRATCH_MAGIC;
+    }
+#endif
+    uint32_t ctx = rd(CTX_ADDR);
     int ctxok = (ctx >= 0x80000000u && ctx < 0xb0000000u);
     uint32_t frm = ctxok ? *(volatile uint32_t *)(ctx + 0xd4u) : 0;
     /* The encoded-frame counter only advances during real recording (ctx alone lingers valid in
@@ -859,13 +1187,20 @@ int osd_main(void *a0, void *a1, void *a2, void *a3) {
     { uint32_t b = MENU[24]; if (!BR_OK(b)) b = BR_DEF; wr(BR_VAL_ADDR, b); }
                                          /* feed the bitrate stub (read at the next record-init) */
                                          /* feed the RC min-Qp stub (live QpF menu value) */
+#if FPS_20
+    wr(FPS_VAL_ADDR, (MENU[17] == 16) ? 48000u : ((MENU[17] == 18) ? 54000u
+                       : ((MENU[17] == 20) ? 60000u : 72000u)));   /* feed the framerate stub (N=fps*3000) */
+#else
     wr(FPS_VAL_ADDR, (MENU[17] == 16) ? 48000u : ((MENU[17] == 18) ? 54000u : 72000u));   /* feed the framerate stub (N=fps*3000) */
+#endif
     /* Input gate = the real record flag (movie state 10) as well as the frm-advance latch. Presses are
      * counted by key_cb_hook, so none is lost between osd_main calls. */
-    handle_buttons(recording || *(volatile uint8_t *)0x80e0a624u == 10);   /* before stock WB */
+#if !SMR_DIAG
+    handle_buttons(recording || *(volatile uint8_t *)MOVIE_STATE_ADDR == 10);   /* before stock WB */
+#endif
     int r = orig(a0, a1, a2, a3);        /* stock WB writes fixed gains */
     if (WB_OVERRIDE) apply_wb();         /* BISECT: gated -- see WB_OVERRIDE above */
-    uint32_t ho = rd(0x80e08df0u);
+    uint32_t ho = rd(DISP_HANDLE_ADDR);
     if (OSD_DRAW_WHILE_REC || !recording) {   /* FREEZE A/B: no painting at all while recording */
         if (ho) { uint32_t pool = resolve(ho);
                   if (pool >= 0x80000000u && pool < 0xb0000000u) {
@@ -957,7 +1292,10 @@ static void draw_reelend_done(volatile uint8_t *p0, uint32_t reason) {
 }
 /* THE clean full-stop (build 216, confirmed): stops encoder + saves file + stops motor (0x114a88(26))
  * + St=8 (preview) + UI teardown -- exactly what a real OK/Back does, landing back in preview. */
-#define FULL_STOP() (((void (*)(void))0x801203a0u)())
+#ifndef FULL_STOP_ADDR
+#define FULL_STOP_ADDR 0x801203a0u
+#endif
+#define FULL_STOP() (((void (*)(void))FULL_STOP_ADDR)())
 
 /* Card-stall warning. Fires when the encoded-frame counter freezes while the encoder ctx is valid.
  * TWO ways to reach a frozen counter: (1) a real card stall mid-recording (motor running, NO button
@@ -978,8 +1316,7 @@ __asm__(
     "wrap_compose:\n"
     "  addiu $sp,$sp,-16\n"
     "  sw    $ra,0($sp)\n"
-    "  lui   $t9,0x8010\n"
-    "  ori   $t9,$t9,0xc164\n"
+    COMPOSE_LOAD_ASM
     "  jalr  $t9\n"   /* the real canvas->O1 blit (a0-a3 untouched) */
     "  nop\n"
     "  sw    $v0,4($sp)\n"   /* keep the blit's return value -- July's version lost it */
@@ -993,8 +1330,8 @@ __asm__(
     ".set reorder\n"
 );
 void osd_after(void) {
-    if (*(volatile uint8_t *)0x80e0a624u != 10) return;          /* recording only */
-    uint32_t ho = rd(0x80e08df0u); if (!ho) return;
+    if (*(volatile uint8_t *)MOVIE_STATE_ADDR != 10) return;          /* recording only */
+    uint32_t ho = rd(DISP_HANDLE_ADDR); if (!ho) return;
     uint32_t pool = resolve(ho); if (pool < 0x80000000u || pool >= 0xb0000000u) return;
     volatile uint8_t *p0 = (volatile uint8_t *)pool;
     uint32_t so = rd(SENT_ADDR);
@@ -1007,12 +1344,12 @@ void osd_after(void) {
 }
 void after_ontimer(void) {
     volatile uint8_t *p0 = 0;
-    uint32_t ho = rd(0x80e08df0u);
+    uint32_t ho = rd(DISP_HANDLE_ADDR);
     if (ho) { uint32_t pool = resolve(ho); if (pool >= 0x80000000u && pool < 0xb0000000u) p0 = (volatile uint8_t *)pool; }
     /* record-state flag: movie state 0x80e0a624 == 10 = actively recording, 8 = preview. This is the
      * true record flag (replaces the old ctx-lingers + button clean-exit hack) -> warning only in rec. */
-    int recording = (*(volatile uint8_t *)0x80e0a624u == 10);
-    uint32_t ctx = rd(0x80e974dcu);
+    int recording = (*(volatile uint8_t *)MOVIE_STATE_ADDR == 10);
+    uint32_t ctx = rd(CTX_ADDR);
     int ctxok = (ctx >= 0x80000000u && ctx < 0xb0000000u);
     int show_stall = 0, show_blank = 0;
 #if ZOOM_FIX
@@ -1086,6 +1423,11 @@ void after_ontimer(void) {
      * the stock OnTimer (T13 vs E1 over ~1500 frames: OnTimer at ~2.5 Hz beat osd_main at 30 Hz nearly every
      * time, which is only possible if the wipe happens synchronously in the handler we run straight after).
      * The compose-blit repaint never sees these. Without this they return as a ~once-a-minute blink. */
+    /* SMR diagnostic build: keep the page live in OnTimer too, so the frozen-frame state (and any
+     * queue/ring drain after the encoder stops) is still on screen after osd_main stops being called. */
+#if SMR_DIAG
+    if (recording && p0) { rend_p0(p0, 1); draw_version(p0); }
+#endif
     if (recording && p0) {
         uint32_t so = rd(SENT_ADDR);
         if (so && p0[so - 1u] != CYN) {
@@ -1114,9 +1456,9 @@ __asm__(
     "  jr    $ra\n"
     "  nop\n"
     "ontimer_tramp:\n"
-    "  addiu $sp,$sp,-0xF0\n"
-    "  sw    $30,0xe8($sp)\n"
-    "  j     0x8011e34c\n" /* direct j: never jump via $k0/$k1 */
+    "  addiu $sp,$sp,-" ONTIMER_FRAME_ASM "\n"
+    ONTIMER_PRE_ASM
+    "  j     " ONTIMER_RET_ASM "\n" /* direct j: never jump via $k0/$k1 */
     "  nop\n"
     ".set reorder\n"
 );

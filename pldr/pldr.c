@@ -21,6 +21,9 @@ typedef unsigned int u32;
 typedef unsigned char u8;
 #include "sig.h"
 #include "bases.h"
+#ifdef PATCH
+#include "mod.h"
+#endif
 #include "splashgen.h"
 
 #define FW        ((volatile u32 *)0x80000000)
@@ -55,6 +58,19 @@ __attribute__((noinline, noreturn)) static void halt(void)   /* own function: th
     for (;;)
         ;
 }
+
+#ifdef PATCH
+static void load_mod(int id)                   /* runtime placement: selected blob -> linked address, clear scratch */
+{
+    const u32 *src = mod_pool + mod_first[id];
+    volatile u32 *dst = (volatile u32 *)mod_load[id];
+    u32 i;
+    for (i = 0; i < mod_words[id]; i++)
+        dst[i] = src[i];
+    for (i = 0; i < mod_scratch_words[id]; i++)
+        ((volatile u32 *)mod_scratch[id])[i] = 0;
+}
+#endif
 
 static void cache_all(void)                    /* as stage 1: D write-back+invalidate, I invalidate, 16 KB */
 {
@@ -458,6 +474,11 @@ void pldr_main(void)
             TIMER_EN = 0;
         }
     }
+
+#ifdef PATCH
+    if (hit < NBASE && base_mod[hit] >= 0)     /* only the matched base's runtime blob; never on unknown */
+        load_mod(base_mod[hit]);               /* runtime placement before the caches are flushed */
+#endif
 
     for (i = 0; i < 10; i++)                   /* 4. handoff block as a normal flash boot */
         FW[0x20 + i] = HANDOFF[i];

@@ -150,12 +150,38 @@ def run(stub, dump, body, mutate=None, corrupt_loader=False, limit=3_000_000_000
     return st, uc
 
 
-def expect(img):
-    """What RAM must hold at the firmware entry: img + the handoff block of a normal flash boot."""
+def mod_in_image(img_len, mod):
+    """(offset, blob) when the runtime blob lands inside the firmware image, else None."""
+    if not mod:
+        return None
+    path, addr = mod.rsplit('@', 1)
+    a = int(addr, 16)
+    if not 0x80000000 <= a < 0x80000000 + img_len:
+        return None
+    blob = open(path, 'rb').read()
+    off = p(a)
+    return off, blob[:img_len - off]
+
+
+def expect(img, mod=None, modscratch=None):
+    """What RAM must hold at the firmware entry: img + handoff + the runtime blob and scratch zeroing.
+
+    load_mod() copies the blob first and then clears the scratch block, so apply them in that order.
+    Both matter only when they land inside the compared image (type-e's in-image placement).
+    """
     e = bytearray(img)
     e[0x80:0xa8] = HANDOFF
     struct.pack_into('<I', e, 0x94, (T_FLAGS & ~4) | 8)
     struct.pack_into('<I', e, 0x98, struct.unpack_from('<I', e, 0x68)[0])
+    hit = mod_in_image(len(e), mod)
+    if hit:
+        off, blob = hit
+        e[off:off + len(blob)] = blob
+    if modscratch:
+        a, ln = (int(x, 16) for x in modscratch.split(':'))
+        if 0x80000000 <= a < 0x80000000 + len(e):
+            off = p(a)
+            e[off:off + ln] = bytes(max(0, min(ln, len(e) - off)))
     return bytes(e)
 
 
@@ -166,11 +192,60 @@ def same(label, uc, want):
         raise SystemExit('FAIL %s: %d words differ, first %s' % (label, len(d), [hex(x) for x in d[:6]]))
 
 
+def check_mod(uc, spec, scratch=None):
+    """Runtime placement: the loader must copy the blob to its linked address and clear the scratch."""
+    if spec:
+        path, addr = spec.rsplit('@', 1)
+        blob = open(path, 'rb').read()
+        got = bytes(uc.mem_read(p(int(addr, 16)), len(blob)))
+        if got != blob:
+            d = [i for i in range(0, len(got), 4) if got[i:i + 4] != blob[i:i + 4]]
+            raise SystemExit('FAIL mod: %d words differ/missing at %s, first %s'
+                             % (len(d), addr, [hex(x) for x in d[:6]]))
+        print('emu OK  runtime blob copied to %s (%d bytes)' % (addr, len(blob)))
+    if scratch:
+        addr, ln = (int(x, 16) for x in scratch.split(':'))
+        got = bytes(uc.mem_read(p(addr), ln))
+        if any(got):
+            i = next(i for i, b in enumerate(got) if b)
+            raise SystemExit('FAIL scratch: %d bytes at %s not zero (first %#x = %#x)'
+                             % (ln, '0x%x' % addr, i, got[i]))
+        print('emu OK  runtime scratch cleared at 0x%x (%d bytes)' % (addr, ln))
+
+
 def main():
     stub = open(sys.argv[1], 'rb').read()
     dump = open(sys.argv[2], 'rb').read()
-    opt = dict(x.split('=', 1) for x in sys.argv[3:] if x.split('=', 1)[0] in ('halt', 'sg', 'unknown', 'unknown_scr', 'own'))
-    cases = [x.split('=') for x in sys.argv[3:] if x.split('=', 1)[0] not in opt]
+    keys = ('halt', 'sg', 'unknown', 'unknown_scr', 'own', 'mod', 'modscratch')
+    vals = {k: [] for k in keys}
+    cargs = []
+    for x in sys.argv[3:]:
+        k, sep, v = x.partition('=')
+        if sep and k in vals:
+            vals[k].append(v)
+        else:
+            cargs.append(x)
+    opt = {k: v[-1] for k, v in vals.items() if v}
+    cases = [x.split('=') for x in cargs]
+    names = {c[0] for c in cases}
+    global_mod = global_scratch = None
+    case_mod, case_scratch = {}, {}
+    for v in vals['mod']:
+        k, sep, rest = v.partition(':')
+        if sep and k in names:
+            case_mod[k] = rest
+        else:
+            global_mod = v
+    for v in vals['modscratch']:
+        k, sep, rest = v.partition(':')
+        if sep and k in names:
+            case_scratch[k] = rest
+        else:
+            global_scratch = v
+
+    def specs(name):
+        return case_mod.get(name, global_mod), case_scratch.get(name, global_scratch)
+
     halt_addr = int(opt['halt'], 16)
     sg = pickle.load(open(opt['sg'], 'rb'))
     usz, csz = struct.unpack('>II', dump[0x92c + 8:0x92c + 16])
@@ -181,7 +256,9 @@ def main():
         st, uc = run(stub, with_fw(dump, open(packed_path, 'rb').read()), body)
         if not st['done']:
             raise SystemExit('FAIL %s: did not start the firmware, calls=%s' % (name, st['calls']))
-        same(name, uc, expect(open(exp_path, 'rb').read()))
+        mod, scr = specs(name)
+        same(name, uc, expect(open(exp_path, 'rb').read(), mod, scr))
+        check_mod(uc, mod, scr)
         if st['treads'] or st['en_writes']:
             raise SystemExit('FAIL %s: paused or touched the timer although known' % name)
         print('emu OK  %-7s -> expected image, firmware started' % name); n += 1
@@ -193,8 +270,9 @@ def main():
     if not st['done'] or st['treads']:
         raise SystemExit('FAIL unknown: done=%s timer reads=%d' % (st['done'], st['treads']))
     want = C.expected_screen(sg, bytes(base), int(opt.get('unknown_scr', '0')), int(uoff, 16))
-    same('unknown', uc, expect(want))
-    print('emu OK  unknown -> code %s on its splash, not patched, no pause, firmware started' % C.code_of(bytes(base))); n += 1
+    same('unknown', uc, expect(want))                    # no mod/scratch: unknown firmware must be untouched
+    print('emu OK  unknown -> code %s on its splash, not patched, no runtime blob/scratch, no pause, firmware started'
+          % C.code_of(bytes(base))); n += 1
 
     st, uc = run(stub, with_fw(dump, packed), body, mutate=len(base), kill_splash=True)   # ...and no splash: the pause
     if not st['done'] or st['treads'] < 2 or st['en_writes'] != [1, 0]:
@@ -210,7 +288,9 @@ def main():
             raise SystemExit('FAIL own %s: done=%s halted=%s bootloader calls=%s' % (name, st['done'], st['halted'], st['calls']))
         if set(st['cmds']) != {3} or len(st['dma']) != 2:
             raise SystemExit('FAIL own %s: commands %s dma %s' % (name, st['cmds'], st['dma']))
-        same('own ' + name, uc, expect(open(exp_path, 'rb').read()))
+        mod, scr = specs(name)
+        same('own ' + name, uc, expect(open(exp_path, 'rb').read(), mod, scr))
+        check_mod(uc, mod, scr)
         print('emu OK  other bootloader, %-7s -> own READ (0x03 only, %d DMA), own unpack + check, started' % (name, len(st['dma']))); n += 1
 
     bad = bytearray(open(own[0][1], 'rb').read())        # another bootloader + bad flash data -> must stop

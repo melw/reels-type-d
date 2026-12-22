@@ -1,6 +1,7 @@
 # Installed firmware that the card programs recognise (see pldr/README.md).
 # Both programs fingerprint the unit's installed firmware (unpacked size + 32-bit word sum):
-#   patch-loader (build.ps1 -Card): patches only the rows with use = patch; anything else boots unpatched
+#   patch-loader (build.py --target universal is the default distribution; build.py --card /
+#                 build.ps1 -Card for one target): patches only use = patch rows; others boot unpatched
 #   type probe   (python tools/make_probe.py): shows "TYPE <type>" + the name for every row
 # A file missing on disk is skipped with a warning; a file with a different SHA256 stops the build.
 # The order is the probe's screen order: keep it (the released probe build depends on it).
@@ -14,6 +15,10 @@ fw271   D     0x333948  patch  pldr/bases/fw271.BIN              3945328  cc423b
 fw272   D     0x333948  patch  pldr/bases/fw272.BIN              3945676  a8bd542f4a97dcdf0686db85d9dce8624aed30e49c7889f98958a9080fd5e71a  reels-type-d FW 272
 fw280   D     0x333948  patch  pldr/bases/fw280.BIN              3946696  be659c6552a7df370efb8b18de0590d39d95b92331d3d59f356071c9b29982ac  reels-type-d FW 280
 fw292   D     0x333948  patch  pldr/bases/fw292.BIN              3947460  c82aa2cf95297e809ef4aa3009cd717134bd69b6feffc2384901f54f882e4387  reels-type-d FW 292
+fw295   D     0x333948  patch  pldr/bases/fw295.BIN              3947708  32ceee0440de58cd0784ffb944ab56b5c63bbf70009812890c67005445861226  reels-type-d FW 295
+stock303 D    0x333914  patch  targets/type_d_303/base/stock-303.BIN  3996115  ffea307105addea305c20c293f1493082a5f3c1380c559966190b272f2de26d9  Kodak stock .303 (A3026)
+stock304 D    0x333838  patch  targets/type_d_304/base/stock-304.BIN  3996024  fee4446b10648c672d6fbed4ee3f43b96fed925aa7f66ae7318f50629ae4701a  Kodak stock .304 (D0926)
 0dan0A  A     0x333f1c  probe  pldr/bases/0dan0A.BIN             3940440  fb2e9e2ecfd3622f826990a8bda213de01fdf5783dd885be3602cffddb955e08  0dan0 v7.7.0 (Type A)
 0dan0B  B     0x333f18  probe  pldr/bases/0dan0B.BIN             3940496  7f75f9946fc03a03b80b078cdce2d13799136eba844cd5480dc82a6f4eb5d455  0dan0 v7.7.0 (Type B)
 0dan0C  C     0x333f28  probe  pldr/bases/0dan0C.BIN             3939964  0293a16660d769937a2270c88f6b126a711e78b7faee24b23199faafaaae940c  0dan0 v7.7.1 (Type C)
+stockE  E     0x333780  patch  targets/type_e/base/stock-401.BIN  3995466  7ec822a72a3f8aa56e239632d308000574c91116b91bf4adba733ba05ce9b58f  Kodak stock .401 (G3026)

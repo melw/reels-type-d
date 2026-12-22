@@ -1,9 +1,18 @@
 # Changelog
 
 Build numbers are the on-screen `FW N`. Only released builds and milestones are listed. Numbers in
-between were development and test builds. The top entry is the latest release. Where a `Rebuild` line
-is given, that command run on the release's commit gives a `FWDV280.BIN` with exactly that SHA256 (see
-[BUILDING.md](BUILDING.md#reproducibility-check)).
+between were development and test builds. The top entry is the latest release. Where `Rebuild`
+commands are given, running them on the release's commit reproduces the listed output; where a
+SHA256 is shown, it matches exactly (see [BUILDING.md](BUILDING.md#reproducibility-check)).
+
+## FW 321
+Rebuild: `python3 build.py --target universal --build 321 --date 2026-12-22` -> `FW96658T.BIN` (282,016 B), SHA256 `371b775c42a2e3036ca30b7e9b8e1c767bf150af09277069730fd40c6f2445a6`
+
+- **Universal card loader (default distribution).** `build.py --target universal` builds one read-only `FW96658T.BIN` covering 11 installed bases across Type D (`.302`, `.303`, `.304`) and Type E (`.401`), patching the matching target in RAM and leaving unknown firmware untouched. Runs in test mode with no permanent flashing.
+- **Type D stock-base targets (`.302`, `.303`, `.304`).** Added `type-d-stock` (`.302`), `type-d-303` (A3026), and `type-d-304` (D0926) to build directly on Kodak's factory firmware without videodoctor's base. Support for switching between 1728x1296 and 1600x1200 (`Res` menu) and 20 fps is included on these stock-base targets (`.303` and `.304` in the universal card; `.302` via `--target type-d-stock`).
+- **Type E `.401` (G3026) support.** Adds full mod support for the `.401` firmware line, delivered in test mode via `FW96658T.BIN` (non-persistent scratch settings, 18 fps and x4 bitrate defaults). Includes an enlarged H.264 bitstream window so x4 recording completes full reels without stalling.
+- **Type probe v13.** Recognises `.302`/`.303`/`.304` as `TYPE D` and `.401` as `TYPE E`, naming the matched factory base; see [PROBE.md](PROBE.md).
+- **SD flash dumper v4.** Same updated `TYPE D` / `TYPE E` recognition while remaining read-only on SPI flash; see [DUMPER.md](DUMPER.md).
 
 ## Card tools: type probe v12, SD flash dumper v3
 Rebuild: `python3 tools/make_probe.py --out out/probe/FW96658T.BIN --ver 12` and

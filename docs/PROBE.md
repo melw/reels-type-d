@@ -18,16 +18,14 @@ Code: CD836910-E08DAC
 Ver: DV280N.Q1L53.KAYG23.302
 ```
 
-- **Type** is `TYPE A`, `TYPE B`, `TYPE C`, `TYPE D`, `TYPE D (?)` or `Unknown firmware`.
-- **Name** under the type identifies the firmware, for example `reels-type-d FW 292`, `Kodak stock firmware`
-  or `A3026 factory`.
+- **Type** is `TYPE A`, `TYPE B`, `TYPE C`, `TYPE D`, `TYPE E` or `Unknown firmware`.
+- **Name** under the type identifies the firmware, for example `reels-type-d FW 292`, `Kodak stock firmware`,
+  `Kodak stock .303 (A3026)`, `Kodak stock .304 (D0926)` or `Kodak stock .401 (G3026)`.
 - **Code** is the unpacked firmware word sum and the low 24 bits of its size, `SSSSSSSS-ZZZZZZ`. The same
   code means the same firmware.
 - **Ver:** is the factory `DV280N...` string scanned from RAM.
 
-`TYPE D (?)` is the D-family `.303`/`.304` group: A3026 `.303` and D0926 `.304`. They are very close to
-Type D `.302` but are not the stock `.302` build. Other more recent builds such as `.401` show
-`Unknown firmware`.
+`TYPE D` covers the `.302`, `.303` (A3026) and `.304` (D0926) lines; `TYPE E` is the `.401` (G3026) line.
 
 If the firmware is not recognised, the screen shows `Unknown firmware`, or a family-size guess such as
 `Unknown (size: Type C)` when the unpacked size matches a known family. The code and `Ver:` are still
@@ -59,8 +57,8 @@ The probe does not dump the flash. Use the [SD flash dumper](DUMPER.md) if you w
 
 ## Release file
 
-The current release `FW96658T.BIN` is 227,552 bytes, SHA-256
-`6bf2f18bc32847bb2d82a1ab432d8178ade778d1ace55141ff7565db41d57cff`.
+The current release `FW96658T.BIN` is 261,152 bytes, SHA-256
+`d0a6b47c51a9bf2e14627df5f9241bf3ed3df479f04fa16ac56770dc7239a0ef`.
 
 ## Build
 

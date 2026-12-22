@@ -1,7 +1,9 @@
 # Technical notes
 
 Everything here refers to videodoctor's Type D base, unpacked `vd-FWDV280-D.rbn` (SHA256
-`90d2abb6…b199c6`). The addresses are specific to that image.
+`90d2abb6…b199c6`). The addresses are specific to that image. Stock `.302` (`type-d-stock`), `.303`
+(`type-d-303`), `.304` (`type-d-304`) and `.401` (`type-e`) have their own target modules and address
+maps under [`../targets/`](../targets/); do not reuse these addresses on other bases.
 
 ## Platform basics
 
@@ -115,7 +117,27 @@ Constant patches (no code):
 in place. The bytes after it are free up to `0x8033A08C`. `osd_build.py` erases the old text, draws
 the info block with Courier Prime (`tools/fonts/`), and saves at the best JPEG quality that fits, as
 **baseline 4:2:2**: the format of the original, and the only one the boot-time decoder has been
-shown to handle (0dan0's splash tool forces 4:2:2 too). Progressive or 4:2:0 output is untested here.
+shown to handle (0dan0's splash tool forces 4:2:2 too). Progressive is untested. 4:2:0 is safe: the
+stock `.302` boot splash itself is 4:2:0 and displays, and `type-d-stock` encodes its slot-1 splash
+that way.
+
+## Resolution (fixed at build time)
+
+All targets select the encode resolution at build time with `--resolution std|native`; `std`
+(1600×1200) is the default and `native` is 1728×1296. There is no runtime `Res` row and no
+`NVM_RES` word.
+
+- **`type-d`** (videodoctor's base): the stock encode table is `std` 1600×1200. `native` patches
+  width/height at `0x80DDC718/1C` to 1728×1296 and replaces the 1600 geometry clamp at `0x2BFEB0`
+  with `li a0,0x30` (drop the clamp) for the whole film gate.
+- **Factory Type D `.302` / `.303` / `.304`**: the stock encode table is native 1728×1296.
+  `std` patches only the width/height words: `0x80DDC718/1C` (stock `.302`), `0x80DDC6A8/AC`
+  (`.303`) and `0x80DDC598/9C` (`.304`). The stock geometry getter runs unchanged at both sizes; the
+  videodoctor 1600 crop clamp (`0x2BFEB0` on `.302`) is not applied because it corrupted the stock
+  1600 preview.
+- **`type-e`** (`.401`): the stock encode table is native 1728×1296. `std` patches
+  `0x80DDB8F0/F4` to 1600×1200. There is no 1600-width clamp to remove: the mapped geometry site
+  `0x2BFDB8` already contains `li a0,0x30`.
 
 ## Rules for new hooks
 
@@ -151,18 +173,22 @@ shown to handle (0dan0's splash tool forces 4:2:2 too). Progressive or 4:2:0 out
 | `ctx+0x91..93` | per-frame-type Qp caps (upper bounds, not seeds) |
 | `0x80E0A624` | movie state byte: 10 = recording, 8 = preview |
 | `0x80E08DF0` | handle of display pool O1. `resolve()` gives the buffer the OSD draws into |
-| `0x80DDC718` | encode mode table (idx 0 = 1600×1200) |
+| `0x80DDC718` | encode-mode table idx0 width (`+4` = height); factory-base addresses: [Resolution (fixed at build time)](#resolution-fixed-at-build-time) |
 | `0x80069EA0` | `setdate(y, m, d, 0)` |
 | `0x801203A0` | clean recording stop: motor stop + file finalise (used by both auto-stops) |
 
-**NVM settings** struct at `0x80E0ADA4`. Stock uses words 0–4. The mod uses free words that read 0 on
-a fresh unit. So every value has a safe "unset" meaning, and each one is range-checked on load.
+**NVM settings** struct at `0x80E0ADA4`. Stock uses words 0–2 and 4; the other words hold mod
+settings. They read 0 on a fresh unit, so every value has a safe "unset" meaning, and each one is
+range-checked on load. The factory targets use shifted copies of this struct (`.303` −0x70, `.304`
+−0x180, `.401` −0xE20, base `0x80E09F84`), with the same word offsets, so settings persist on all
+Type D and Type E targets.
 
 | word | address | setting |
 |---|---|---|
+| 3 | `0x80E0ADB0` | stock-unused; not used by the mod |
 | 5, 6, 7 | `0x80E0ADB8/BC/C0` | WB R, G, B (0,0,0 = not set → stock AWB) |
 | 8, 9, 10 | `0x80E0ADC4/C8/CC` | date Y, M, D |
-| 11 | `0x80E0ADD0` | fps (16/18) |
+| 11 | `0x80E0ADD0` | fps (16/18/24; 20 only if built with `FPS_20`) |
 | 12 | `0x80E0ADD4` | *retired* (old Qp floor, values 16–26). Deliberately not reused |
 | 13 | `0x80E0ADD8` | reel-end auto-stop **disable** flag (0 = ON, so a fresh unit defaults ON) |
 | 14 | `0x80E0ADDC` | bitrate multiplier. Strict allow-list 1/2/4, so a stale 3 can never load |
@@ -285,12 +311,24 @@ The patch-loader and the type probe ([../pldr/](../pldr/README.md); probe user g
      decoder, and checks the size word and the bootloader's image checksum. Any failure stops it.
 3. It fingerprints the result (size + 32-bit word sum):
    - known base, patch-loader: it copies that base's runs of target words from the shared pool;
+     in a universal card the base is grouped with the target of the same unpacked size (`.302` →
+     `type-d`, `.303` → `type-d-303`, `.304` → `type-d-304`, `.401` → `type-e`), and a per-base
+     `base_mod[hit]` selects the runtime blob when that target needs one (Type E);
    - known, probe: it writes the type screen over the firmware's start-up JPEG (known offset);
    - unknown: it writes the "Unknown firmware" screen over the first 864×480 JPEG between `0x300000` and
      `0x380000` that the code references (a `lui`/`addiu` pair). If there's none, it pauses about 15 s
      on the timer, re-enabling it first, because the bootloader leaves it stopped.
 4. It restores the handoff block with flag 4 replaced by 8 (a normal flash boot) and `0x98` = firmware
    size, flushes the caches and jumps to the firmware entry `*(0x80000000)`.
+
+**Universal card loader.** `build.py --target universal` is the default distribution form: one
+`FW96658T.BIN` for all supported Type D and Type E firmware. `tools/make_pldr.py` builds the four target
+groups (`type-d`, `type-d-303`, `type-d-304`, `type-e`), assigns each `use = patch` base in `bases.txt`
+to the group with the same unpacked size, diffs each base against its group's target, and merges all
+runs and target words into one shared pool. At boot the installed firmware is matched by unpacked size
+and word sum; only that base's runs are copied, and `base_mod[hit]` copies the Type E runtime blob to
+`0x80336f20` and clears `0x80345000` only for a Type E base. Unknown firmware and bases without a
+matching target are left untouched.
 
 **The SD flash dumper** ([../pldr/dumper.c](../pldr/dumper.c); user guide: [DUMPER.md](DUMPER.md)) takes its
 own path: it checks the same bootloader signature, reads all 4 MB with SPI READ `0x03` into RAM, unpacks the
