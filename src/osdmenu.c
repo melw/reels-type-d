@@ -38,12 +38,9 @@ extern uint32_t resolve(uint32_t h);                       /* 0x80006500 */
 #define RED 3
 #define SH  480
 
-/* ---- optional runtime features (a target config header overrides) ------------------------- */
-#ifndef RES_SEL
-#define RES_SEL 0          /* 1 = menu/NVM resolution switch (1600x1200 / 1728x1296) */
-#endif
+/* ---- optional compile-time features (a target config header may override) ----------------- */
 #ifndef FPS_20
-#define FPS_20 0           /* 1 = include 20 fps in the FPS cycle */
+#define FPS_20 0           /* 1 = include 20 fps in the FPS cycle (off by default) */
 #endif
 
 /* ---- per-target address map ---------------------------------------------------------------
@@ -119,20 +116,6 @@ extern uint32_t resolve(uint32_t h);                       /* 0x80006500 */
 #define NVM_AST  0x80E0ADD8u /* word 13 = reel-end auto-stop. Stored as a DISABLE flag so a fresh unit
                               * (NVM reads 0) defaults to ON: 0/unset = ON, 1 = user turned it OFF. */
 #endif
-#if RES_SEL
-/* word 3 (0x80E0ADB0) is stock-unused and reads 0. The stock boot validator (0x801260bc) clamps it
- * to < 3 (any value >= 3 is zeroed), so store 1 = std (1600x1200), 2 = native (1728x1296), 0 = default. */
-#ifndef NVM_RES
-#define NVM_RES  0x80E0ADB0u /* word 3 = resolution (0 = default, 1 = std 1600, 2 = native 1728) */
-#endif
-#ifndef RES_DEF_WIDTH
-#define RES_DEF_WIDTH 1728   /* overridden by build.py from --resolution */
-#endif
-#define RES_STD_W     1600u
-#define RES_STD_H     1200u
-#define RES_NATIVE_W  1728u
-#define RES_NATIVE_H  1296u
-#endif
 
 /* scratch state (reset every power-cycle):
  *   ST   @0x80345000 [0]=prev frm [1]=stall ticks [3]=warn-shown [4]=motor-fired [5]=clean-exit marker
@@ -146,8 +129,7 @@ extern uint32_t resolve(uint32_t h);                       /* 0x80006500 */
  *                    [22]=reel-end auto-stop (1=on,0=off) [23]=autostop-loaded-this-boot
  *                    [24]=bitrate multiplier (1/2/4) [25]=bitrate-loaded-this-boot
  *                    [26]=was-recording latch (rising edge resets the Qp/Sz/Cum trackers)
- *                    [27..34]=manual exposure state (see "Manual exposure" below)
- *                    [35]=resolution mode (0=native 1728x1296, 1=std 1600x1200) [36]=res-loaded */
+ *                    [27..34]=manual exposure state (see "Manual exposure" below) */
 #ifndef ST
 #define ST   ((volatile uint32_t *)0x80345000u)   /* relocated (was 0x342700; code was creeping up) */
 #endif
@@ -224,21 +206,15 @@ extern uint32_t resolve(uint32_t h);                       /* 0x80006500 */
 #define CUR_G    1
 #define CUR_B    2
 #define CUR_FPS  3
-#if RES_SEL
-#define CUR_RES  4
-#define CUR_ROWS 1
-#else
-#define CUR_ROWS 0
-#endif
-#define CUR_BR   (4 + CUR_ROWS)       /* bitrate multiplier x1..x4 */
-#define CUR_AST  (5 + CUR_ROWS)       /* reel-end auto-stop ON/OFF toggle */
-#define CUR_QP   (6 + CUR_ROWS)       /* Qp floor: "-" (off) or 15..22 */
-#define CUR_EXP  (7 + CUR_ROWS)       /* exposure: Auto / Manual, on the Exp row */
-#define CUR_YEAR (8 + CUR_ROWS)
-#define CUR_MON  (9 + CUR_ROWS)
-#define CUR_DAY  (10 + CUR_ROWS)
-#define CUR_RST  (11 + CUR_ROWS)      /* "Reset" -- own row, last in the cycle */
-#define CUR_MAX  (11 + CUR_ROWS)
+#define CUR_BR   4                    /* bitrate multiplier x1..x4 */
+#define CUR_AST  5                    /* reel-end auto-stop ON/OFF toggle */
+#define CUR_QP   6                    /* Qp floor: "-" (off) or 15..22 */
+#define CUR_EXP  7                    /* exposure: Auto / Manual, on the Exp row */
+#define CUR_YEAR 8
+#define CUR_MON  9
+#define CUR_DAY  10
+#define CUR_RST  11                   /* "Reset" -- own row, last in the cycle */
+#define CUR_MAX  11
 /* Set to 0 to draw ONLY in preview -> a ZERO-DRAWING window during recording.
  * Set back to 1 to restore the normal OSD. */
 #define OSD_DRAW_WHILE_REC 1
@@ -251,7 +227,7 @@ extern uint32_t resolve(uint32_t h);                       /* 0x80006500 */
 #endif
 /* Bitrate multiplier, menu-selectable: x1 (~8Mbps, stock) / x2 (~16) / x4 (~32).
  * BR_DEF is the fallback when the persisted slot is empty/invalid; build.py --br-default
- * overrides it so a card/rate test needs no menu input (Type E scratch is zeroed each boot). */
+ * overrides it so a card/rate test needs no menu input. */
 #ifndef BR_DEF
 #define BR_DEF 4
 #endif
@@ -339,12 +315,12 @@ extern uint32_t set_gain(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3);   
 #ifndef FPS_DEF_ASM
 #if FPS_DEFAULT == 16
 #define FPS_DEF_ASM      "0xbb80"      /* 16 * 3000 */
-#elif FPS_DEFAULT == 20
+#elif FPS_20 && FPS_DEFAULT == 20
 #define FPS_DEF_ASM      "0xea60"      /* 20 * 3000 */
 #elif FPS_DEFAULT == 24
 #define FPS_DEF_ASM      "0x11940"     /* 24 * 3000 */
 #else
-#define FPS_DEF_ASM      "0xd2f0"      /* 18 * 3000 (Type D default) */
+#define FPS_DEF_ASM      "0xd2f0"      /* 18 * 3000 (default) */
 #endif
 #endif
 #ifndef BR_LOAD_ASM
@@ -509,61 +485,6 @@ __asm__(
     "  nop\n"
     ".set reorder\n"
 );
-#if RES_SEL
-#ifndef RES_STATE_HI_ASM
-#define RES_STATE_HI_ASM "0x80e1"
-#endif
-#ifndef RES_STATE_LO_ASM
-#define RES_STATE_LO_ASM "-0x59dc"
-#endif
-#ifndef RES_NVM_LO_ASM
-#define RES_NVM_LO_ASM   "-0x5250"
-#endif
-#ifndef RES_TBL_HI_ASM
-#define RES_TBL_HI_ASM   "0x80de"
-#endif
-#ifndef RES_W_LO_ASM
-#define RES_W_LO_ASM     "-0x38e8"
-#endif
-#ifndef RES_H_LO_ASM
-#define RES_H_LO_ASM     "-0x38e4"
-#endif
-/* Sync encode-mode idx0 (RES_W_ADDR/RES_H_ADDR) from NVM_RES before GetMovieSizeWidth (0x80115710) returns,
- * so preview setup on entering the Record screen after boot already sees the persisted resolution
- * (osd_main runs only after preview frames start, which is too late for frame 0). */
-__asm__(
-    ".set noreorder\n"
-    ".set noat\n"
-    ".globl res_width_hook\n"
-    "res_width_hook:\n"
-    "  lui   $1, " RES_STATE_HI_ASM "\n"
-    "  lbu   $8, " RES_STATE_LO_ASM "($1)\n"   /* MOVIE_STATE_ADDR (10 = recording) */
-    "  ori   $9, $0, 10\n"
-    "  beq   $8, $9, 8f\n"
-    "  lw    $8, " RES_NVM_LO_ASM "($1)\n"     /* NVM_RES (delay slot) */
-    "  beqz  $8, 8f\n"
-    "  ori   $9, $0, 1\n"
-    "  bne   $8, $9, 7f\n"
-    "  ori   $10, $0, 1600\n"
-    "  b     6f\n"
-    "  ori   $11, $0, 1200\n"
-    "7:\n"
-    "  ori   $9, $0, 2\n"
-    "  bne   $8, $9, 8f\n"
-    "  ori   $10, $0, 1728\n"
-    "  ori   $11, $0, 1296\n"
-    "6:\n"
-    "  lui   $1, " RES_TBL_HI_ASM "\n"
-    "  sw    $10, " RES_W_LO_ASM "($1)\n"      /* RES_W_ADDR */
-    "  sw    $11, " RES_H_LO_ASM "($1)\n"      /* RES_H_ADDR */
-    "8:\n"
-    "  addiu $sp, $sp, -8\n"
-    "  j     0x80115718\n"
-    "  sll   $2, $4, 4\n"
-    ".set at\n"
-    ".set reorder\n"
-);
-#endif
 /* --- bitrate stub (hooked at 0x80240588) ----------------------------------------------------
  * Record-init computes the encoder target bitrate as  *(s0+0x50) = *(s1+0x18) << 3  -- a SHIFT, so the
  * stock lever only reaches powers of two (shift3=x1, 4=x2, 5=x4...). We replace the `sll v1,v1,3` with
@@ -631,25 +552,14 @@ __asm__(
     ".set reorder\n"
 );
 #endif
-/* load persisted FPS choice once per boot 16, 18, 20 or 24 (default FPS_DEFAULT: 18) */
+/* load persisted FPS choice once per boot: 16, 18 or 24 (optionally 20 via FPS_20), default
+ * FPS_DEFAULT (18). */
 static void load_fps_once(void) {
     if (MENU[19]) return;
     MENU[19] = 1;
     uint32_t v = rd(NVM_FPSN);
     MENU[17] = (v == 16 || v == 24 || (FPS_20 && v == 20)) ? v : FPS_DEFAULT;
 }
-#if RES_SEL
-/* load the persisted resolution once per boot. NVM stores 1=std, 2=native; 0/unset = build default. */
-static void load_res_once(void) {
-    uint32_t v;
-    if (MENU[36]) return;
-    MENU[36] = 1;
-    v = rd(NVM_RES);
-    if (v == 1u) MENU[35] = 1;
-    else if (v == 2u) MENU[35] = 0;
-    else MENU[35] = (RES_DEF_WIDTH == (int)RES_STD_W) ? 1u : 0u;
-}
-#endif
 /* load the persisted Qp floor once per boot. 0 = OFF; anything outside 15..22 also falls back to OFF. */
 static void load_qpf_once(void) {
     if (MENU[21]) return;
@@ -753,7 +663,7 @@ static void do_button(uint32_t code) {
     else return;                                       /* other buttons ignored */
 
     MENU[2] = 1;
-    if (MENU[0] == CUR_FPS) {                    /* FPS: toggle 16 <-> 18 <-> (20) <-> 24 */
+    if (MENU[0] == CUR_FPS) {                    /* FPS: toggle 16 <-> 18 <-> 24 (20 only if FPS_20) */
         int v = (int)MENU[17];
 #if FPS_20
         if (dir > 0) v = (v == 16) ? 18 : ((v == 18) ? 20 : ((v == 20) ? 24 : 16));
@@ -767,16 +677,6 @@ static void do_button(uint32_t code) {
         MENU[8] = 0;                             /* no sel-delta for a toggle */
         return;
     }
-#if RES_SEL
-    if (MENU[0] == CUR_RES) {                    /* resolution: toggle native <-> std; applied
-                                                  * when the recording stops and the next one starts */
-        uint32_t std = MENU[35] ? 0u : 1u;
-        MENU[35] = std;
-        wr(NVM_RES, std ? 1u : 2u);              /* persist (< 3 so the stock boot validator keeps it) */
-        MENU[8] = 0; MENU[9] = 0;
-        return;
-    }
-#endif
     if (MENU[0] == CUR_QP) {                     /* Qp floor: OFF <-> 15..22 */
         int v = (int)MENU[20];
         if (dir > 0) v = (v == QPF_OFF) ? QPF_MIN : ((v >= QPF_MAX) ? QPF_MAX : v + 1);
@@ -806,10 +706,6 @@ static void do_button(uint32_t code) {
         MENU[12] = 2026; MENU[13] = 1; MENU[14] = 1;   /* date back to 2026-01-01 */
         apply_date();                            /* persist + apply the reset date */
         MENU[17] = FPS_DEFAULT; wr(NVM_FPSN, FPS_DEFAULT);   /* FPS back to the build default */
-#if RES_SEL
-        MENU[35] = (RES_DEF_WIDTH == (int)RES_STD_W) ? 1u : 0u;
-        wr(NVM_RES, 0u);                         /* 0 = target default */
-#endif
         MENU[22] = 1; wr(NVM_AST, 0);            /* reel-end auto-stop back to default ON */
         MENU[20] = QPF_DEF; wr(NVM_QPF, QPF_DEF); /* Qp floor back to OFF */
         MENU[24] = BR_DEF; wr(NVM_BR, BR_DEF);   /* bitrate back to default x4 */
@@ -1131,7 +1027,7 @@ static void rend_p0(volatile uint8_t *p0, int clear) {
     int live = rec && (*(volatile uint8_t *)MOVIE_STATE_ADDR == 10);
     int wbsel = live && MENU[0] <= CUR_B;       /* any WB channel selected -> drop the indent for [ ] */
     int dtsel = live && MENU[0] >= CUR_YEAR && MENU[0] <= CUR_DAY;
-    int nrows = rec ? (14 + CUR_ROWS) : 8;   /* rec layout: Reset row (live) or hint row (stopped); preview: + hint row */
+    int nrows = rec ? 14 : 8;                /* rec layout: Reset row (live) or hint row (stopped); preview: + hint row */
     Y = 444 - (nrows - 1) * 13;
     if (clear) cclr(p0, SX - 2, Y - 2, 100, nrows * 13 + 4, 0);   /* 0 = repaint over an already-wiped area */
     if (!live) { cstr(p0, SX, Y, "Edit in REC", WHT); Y += 13; }   /* 11 chars; 14 ("Edit: REC only") clipped the last letter on the LCD */
@@ -1157,19 +1053,6 @@ static void rend_p0(volatile uint8_t *p0, int clear) {
         X = cbr(p0, X, Y, live && MENU[0] == CUR_FPS, "[", CYN);
         X = cnum(p0, X, Y, (int)MENU[17], CYN);
         cbr(p0, X, Y, live && MENU[0] == CUR_FPS, "]", CYN); Y += 13;
-#if RES_SEL
-        {   uint32_t rw = MENU[35] ? RES_STD_W : RES_NATIVE_W;
-            uint32_t rh = MENU[35] ? RES_STD_H : RES_NATIVE_H;
-            if (live && MENU[0] == CUR_RES) {    /* width only when bracketed, so the row fits */
-                X = cstr(p0, SX, Y, "Res:[", CYN); X = cnum(p0, X, Y, (int)rw, CYN);
-                cstr(p0, X, Y, "]", CYN);
-            } else {
-                X = cstr(p0, SX, Y, "Res:", CYN); X = cnum(p0, X, Y, (int)rw, CYN);
-                X = cstr(p0, X, Y, "x", CYN); cnum(p0, X, Y, (int)rh, CYN);
-            }
-            Y += 13;
-        }
-#endif
         X = cstr(p0, SX, Y, "BR: ", CYN);
         X = cbr(p0, X, Y, live && MENU[0] == CUR_BR, "[", CYN);
         X = cstr(p0, X, Y, "x", CYN); X = cnum(p0, X, Y, (int)MENU[24], CYN);
@@ -1295,9 +1178,6 @@ int osd_main(void *a0, void *a1, void *a2, void *a3) {
     load_wb_once();                      /* restore persisted WB at first frame after boot */
     load_date_once();                    /* restore + apply persisted date via D setdate */
     load_fps_once();                     /* restore persisted FPS choice */
-#if RES_SEL
-    load_res_once();                     /* restore persisted resolution */
-#endif
     load_ast_once();                     /* restore persisted reel-end auto-stop choice */
     load_qpf_once();                     /* restore persisted Qp floor (default OFF) */
     load_br_once();                      /* restore persisted bitrate multiplier */
@@ -1312,19 +1192,6 @@ int osd_main(void *a0, void *a1, void *a2, void *a3) {
                        : ((MENU[17] == 20) ? 60000u : 72000u)));   /* feed the framerate stub (N=fps*3000) */
 #else
     wr(FPS_VAL_ADDR, (MENU[17] == 16) ? 48000u : ((MENU[17] == 18) ? 54000u : 72000u));   /* feed the framerate stub (N=fps*3000) */
-#endif
-#if RES_SEL
-    /* Apply the resolution only between recordings: writing encode-mode idx0 mid-capture would
-     * desynchronise the encoder. The menu can still change it during REC; it lands here once the
-     * recording stops, so the NEXT recording uses it. The stock geometry getter runs unchanged at
-     * both sizes; on the stock base the 1600 path does NOT apply the vd crop clamp (that clamp
-     * shifted the preview geometry and was the cause of the 1600 preview corruption). */
-    if (!recording) {
-        uint32_t rw = MENU[35] ? RES_STD_W : RES_NATIVE_W;
-        uint32_t rh = MENU[35] ? RES_STD_H : RES_NATIVE_H;
-        if (rd(RES_W_ADDR) != rw) wr(RES_W_ADDR, rw);
-        if (rd(RES_H_ADDR) != rh) wr(RES_H_ADDR, rh);
-    }
 #endif
     /* Input gate = the real record flag (movie state 10) as well as the frm-advance latch. Presses are
      * counted by key_cb_hook, so none is lost between osd_main calls. */

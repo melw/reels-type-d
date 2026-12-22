@@ -21,16 +21,15 @@ A larger splash would need slot 1 + slot 2 (24,384 B, contiguous) and the mod mo
 the Dnine cave at `0x33A888` is not usable for the boot splash (repointing the boot selector there
 black-screens the device even with the stock Dnine JPEG, see `targets/type_d_stock/base/README.md`).
 
-Resolution: the stock `.302` table is native 1728x1296. The REC menu (and a NVM word) switches between
-native and std (1600x1200) between recordings; only the encode-mode table entry is switched, and the
-stock geometry getter runs unchanged at both sizes. (The vd base's centred crop clamp was ported and
-tried on the 1600 path in builds 11-13, but it corrupted the stock 1600 preview; bypassing it in build
-15 gave a clean 1600 preview and working recording, so it is not applied.) `--resolution` picks the
-initial default.
+Resolution: the stock `.302` table is native 1728x1296. `--resolution std` (the default) patches the
+encode-mode table to 1600x1200; `native` leaves the stock table. The stock geometry getter runs
+unchanged at both sizes. (The vd base's centred crop clamp was ported and tried on the 1600 path in
+builds 11-13, but it corrupted the stock 1600 preview; bypassing it in build 15 gave a clean 1600
+preview and working recording, so it is not applied.)
 
-Status: device-confirmed with fast boot, clean previews at both sizes, 20 fps,
-resolution switching and recordings (only the encode table switches). Default remains native
-1728x1296.
+Status: device-confirmed fast boot, clean previews and recordings at both 1728x1296 and 1600x1200
+(build 16). Current builds use a fixed build-selected size (std 1600x1200 by default) and 16/18/24
+fps.
 """
 import hashlib
 import io
@@ -72,7 +71,7 @@ DEFSYMS = {
 BUILD_SUBDIR = "type-d-stock"
 STAGE_SUBDIR = "type-d-stock"
 CARD_MODE = "patch-loader"
-DEFAULT_RES = "native"
+DEFAULT_RES = "std"
 
 # Boot splash: slot 1 is the stock Kodak logo (14,239 B JPEG in a 14,240 B slot); slot 2 is an
 # identical copy that becomes the code cave. The re-encoded info splash is written back into slot 1,
@@ -99,10 +98,8 @@ def constant_patches(img, opts):
     common.patch(img, 0x6a2c4, 0x000fa021, 0x000f7821, "RTC epoch")
     print("RTC epoch: 1980-01-01")
 
-    res = opts.get("res", "native")
+    res = opts.get("res", "std")
     if res == "std":
-        # The runtime resolution hook writes these from the menu/NVM; the build patch makes the very
-        # first boot (before osd_main runs) already 1600 wide.
         common.patch(img, 0xddc718, 1728, 1600, "encode width")
         common.patch(img, 0xddc71c, 1296, 1200, "encode height")
         print("resolution: std 1600x1200 (encode table patched; stock geometry getter unchanged)")
@@ -158,14 +155,17 @@ def splash(img, opts):
     pic = Image.open(io.BytesIO(old)).convert("RGB")
     draw = ImageDraw.Draw(pic)
     font = ImageFont.truetype(io.BytesIO(font_bytes), 20)
+    res = opts.get("res", "std")
+    res_txt = "1728x1296 (native)" if res == "native" else "1600x1200 (std)"
+    fps = opts.get("fps_default") or 18
     lines = [
-        "Res : 1728x1296 or 1600x1200",
+        "Res : " + res_txt,
         "B/R : x1/x2/x4, default x4 ~32Mb/s",
         "WB  : Manual RGB gains, live",
         "Exp : Auto or Manual",
         "Feat: Auto stop at reel end,",
         "      Stall guard, FilmGrain off,",
-        "      3DNR on, FPS 16/18/20/24,",
+        f"      3DNR on, FPS 16/18/24 (def {fps}),",
         "      Recording date, OSD stats",
         "      In REC: arrows +/- for menu",
         "", "", "",                                                      # room for future lines
@@ -195,7 +195,8 @@ def splash(img, opts):
 
 def install_hooks(img, syms, opts):
     # Every site except the fps default is byte-identical between stock `.302` and the vd base
-    # (checked 2026-12-12). The stock image ships 20 fps (`0xEA60`); the vd base ships 18.
+    # (checked 2026-12-12). The hook site carries the stock 20 fps constant, but fps_stub supplies
+    # the menu's value (default 18).
     # 1. Per-frame entry: the WB call inside the capture pipeline -> osd_main.
     if "osd_main" in syms:
         common.patch(img, 0x2b7c90, common.jal(0x802b7b7c), common.jal(syms["osd_main"]), "WB call")
@@ -255,12 +256,7 @@ def install_hooks(img, syms, opts):
     if "key_cb_hook" in syms:
         print("hook: key callback (runtime) -> key_cb_hook (counts presses)")
 
-    # 11. Resolution geometry: the stock property-48 geometry getter at 0x2bfeac is left untouched.
-    # The vd base's crop clamp was tried there (builds 11-13) but corrupts the stock 1600 preview;
-    # build 15 (clamp bypassed) had a clean 1600 preview and valid 1600x1200 recording, so only the
-    # encode-mode table is switched and the stock geometry path runs at both sizes.
-    # 12. GetMovieSizeWidth -> res_width_hook, so NVM_RES is applied before preview setup reads idx0.
-    if "res_width_hook" in syms:
-        common.patch(img, 0x115710, 0x27bdfff8, common.j(syms["res_width_hook"]), "res width")
-        common.patch(img, 0x115714, 0x00041100, 0, "res width delay")
-        print("hook: GetMovieSizeWidth -> res_width_hook (sync NVM_RES before preview)")
+    # The stock property-48 geometry getter at 0x2bfeac is left untouched. The vd base's crop
+    # clamp was tried there (builds 11-13) but corrupts the stock 1600 preview; build 15 (clamp
+    # bypassed) had a clean 1600 preview and valid 1600x1200 recording, so the fixed build patch
+    # changes only the encode-mode table.

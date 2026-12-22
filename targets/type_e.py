@@ -6,9 +6,10 @@ reference into slot 2 is the splash selector, so pointing that selector at slot 
 (`0x37A0`) ending at the Dnine notice JPEG. Scratch uses the cached in-image block at `0x80345000`
 (inside the hidden Dnine calibration notice, which normal boot never decodes).
 
-The installed flash image is never modified: the card loader decompresses it to RAM, applies the
-hook/dedupe patches and copies the mod blob to its linked in-image address before handoff, so a mod
-build runs in test mode and is not a flashable image.
+Settings persist in the stock `.401` settings struct, and the encode size is fixed at build time
+(default std 1600x1200). The installed flash image is never modified: the card loader decompresses
+it to RAM, applies the hook/dedupe patches and copies the mod blob to its linked in-image address
+before handoff, so a mod build runs in test mode and is not a flashable image.
 """
 import hashlib
 import io
@@ -50,6 +51,7 @@ BUILD_SUBDIR = "type-e"
 STAGE_SUBDIR = "type-e"
 # Default card mode; mod builds run as a runtime card loader (never flashed).
 CARD_MODE = "full-image"
+DEFAULT_RES = "std"
 
 # Default BR menu value. Stock `.401` had a 12.365 MiB H.264 bitstream window (576 KiB smaller than
 # Type D) that stalled at Frm59 under x4; patch() below trims 2 MiB from the SMR ring to enlarge

@@ -18,7 +18,7 @@ Three programs run from that slot, all using the name `FW96658T.BIN` (so only on
   dump contains settings and calibration data, so don't post it publicly.
 
 The patch-loader and the probe are built from `pldr.c`; the dumper from `dumper.c` (same `entry.S`).
-User-facing guides: running the mod from the card [USER-GUIDE](../docs/USER-GUIDE.md#running-the-mod-from-the-card-default-distribution),
+User-facing guides: running the mod from the card [USER-GUIDE](../docs/USER-GUIDE.md#running-in-test-mode-from-the-card-default-distribution),
 [type probe](../docs/PROBE.md) and [SD flash dumper](../docs/DUMPER.md).
 
 ## What the patch-loader and probe do at every power-on
@@ -140,10 +140,10 @@ base.
 
 Type E is also a patch base. Unlike the Type D builds, its mod runs from a runtime blob in the freed
 splash-dedupe slot: the loader patches the installed `.401`, copies `mod.bin` to `0x80336f20`, zeroes the
-scratch block at `0x80345000`, and starts the firmware. The card loader records which mod belongs to each
-base (`base_mod[hit]`), so Type E's blob is never applied to Type D or unknown firmware. Combining target
-groups (universal) keeps each base matched to the target with the same unpacked size and skips any base
-whose size has no target.
+scratch block at `0x80345000`, and starts the firmware. Settings use the stock `.401` settings struct and
+persist across power cycles. The card loader records which mod belongs to each base (`base_mod[hit]`), so
+Type E's blob is never applied to Type D or unknown firmware. Combining target groups (universal) keeps
+each base matched to the target with the same unpacked size and skips any base whose size has no target.
 
 A missing file is skipped with a warning. For the patch-loader, that means units with that firmware boot
 unpatched. A file with the wrong SHA256 stops the build. Keep the order of the lines, because the probe's
@@ -187,7 +187,5 @@ committed. Without a dump, the test is skipped, and the patch-loader's `manifest
 - If anything doesn't check out, they stop with a black screen. Remove the card and the unit boots its
   installed firmware.
 - `FWDV280.BIN` on the same card wins: that boot flashes it, and the card file runs from the next boot on.
-- **Never put `LDDV280.BIN` on a card.** That name makes the bootloader rewrite itself. `deploy.ps1` refuses
-  a card that has one.
 
 How it works in detail (bootloader addresses, handoff block, SPI controller): [../docs/TECHNICAL.md](../docs/TECHNICAL.md#bootloader-and-the-patch-loader).

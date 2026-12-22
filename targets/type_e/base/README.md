@@ -30,7 +30,8 @@ extra start-up/UI JPEGs and resource data. Every Type E patch must be re-mapped 
 
 The D free hole at file offset `0x34116c` (`0x8034116c`) is occupied here, but the boot splash is
 stored twice; the same 2-byte selector dedupe as `type-d-stock` frees a 14,240 B in-image slot at
-`0x80336f20`, where a mod build links (13,200 B with the x4 default, 1,040 B before the Dnine notice).
-A mod build is loaded by `FW96658T.BIN` instead of being flashed, with scratch in the cached in-image block `0x80345000`. The `.401`
+`0x80336f20`, where a mod build links (13,408 B with the x4 default, 832 B before the Dnine notice).
+A mod build is loaded by `FW96658T.BIN` instead of being flashed, with scratch in the cached in-image
+block `0x80345000` and persistent settings in the stock `.401` settings struct (`0x80E09F84`). The `.401`
 address map and placement notes are in [`../docs/ADDRESSES.md`](../docs/ADDRESSES.md) and
 [`../docs/PLACEMENT.md`](../docs/PLACEMENT.md).

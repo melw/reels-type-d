@@ -38,7 +38,7 @@ DEFSYMS = {
 BUILD_SUBDIR = "type-d-304"
 STAGE_SUBDIR = "type-d-304"
 CARD_MODE = "patch-loader"
-DEFAULT_RES = "native"
+DEFAULT_RES = "std"
 
 SPLASH_OFF, SPLASH_SLOT = 0x333838, 0x37A0
 SPLASH_SHA256 = "034a474cb71e6d3a6822080626a67e280f595b8fe274ab4d73aa101ce2f6d3e8"
@@ -57,7 +57,7 @@ def constant_patches(img, opts):
     common.patch(img, 0x6a2c4, 0x000fa021, 0x000f7821, "RTC epoch")
     print("RTC epoch: 1980-01-01")
 
-    res = opts.get("res", "native")
+    res = opts.get("res", "std")
     if res == "std":
         common.patch(img, 0xddc598, 1728, 1600, "encode width")
         common.patch(img, 0xddc59c, 1296, 1200, "encode height")
@@ -109,14 +109,17 @@ def splash(img, opts):
     pic = Image.open(io.BytesIO(old)).convert("RGB")
     draw = ImageDraw.Draw(pic)
     font = ImageFont.truetype(io.BytesIO(font_bytes), 20)
+    res = opts.get("res", "std")
+    res_txt = "1728x1296 (native)" if res == "native" else "1600x1200 (std)"
+    fps = opts.get("fps_default") or 18
     lines = [
-        "Res : 1728x1296 or 1600x1200",
+        "Res : " + res_txt,
         "B/R : x1/x2/x4, default x4 ~32Mb/s",
         "WB  : Manual RGB gains, live",
         "Exp : Auto or Manual",
         "Feat: Auto stop at reel end,",
         "      Stall guard, FilmGrain off,",
-        "      3DNR on, FPS 16/18/20/24,",
+        f"      3DNR on, FPS 16/18/24 (def {fps}),",
         "      Recording date, OSD stats",
         "      In REC: arrows +/- for menu",
         "", "", "",
@@ -191,8 +194,3 @@ def install_hooks(img, syms, opts):
 
     if "key_cb_hook" in syms:
         print("hook: key callback (runtime) -> key_cb_hook (counts presses)")
-
-    if "res_width_hook" in syms:
-        common.patch(img, 0x115710, 0x27bdfff8, common.j(syms["res_width_hook"]), "res width")
-        common.patch(img, 0x115714, 0x00041100, 0, "res width delay")
-        print("hook: GetMovieSizeWidth -> res_width_hook (sync NVM_RES before preview)")

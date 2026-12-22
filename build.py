@@ -174,7 +174,7 @@ def build_universal(a):
         'Target=universal',
         f'Targets={",".join(UNIVERSAL_TARGETS)}',
         f'Build={a.build}',
-        f'Resolution={a.resolution or "std"}',
+        f'Resolution={res}',
         'NoMod=False',
         f'NoHooks={a.no_hooks}',
         f'Splash={"original" if a.no_splash else f"FW {a.build}, {a.date}"}',
@@ -198,13 +198,13 @@ def main():
                     help="target module: type-d, type-d-stock, type-d-303, type-d-304, type-e, or universal (default distribution: type-d + type-d-303 + type-d-304 + type-e combined card loader; CLI default: type-d)")
     ap.add_argument('--build', type=int, required=True, help='Build number shown on screen as FW <N>')
     ap.add_argument('--resolution', choices=('std', 'native'), default=None,
-                    help="encode size; the default is the target's DEFAULT_RES (std, or native for type-d-stock, type-d-303, type-d-304)")
+                    help="encode size fixed at build time (default: std 1600x1200; native is 1728x1296)")
     ap.add_argument('--bitrate', choices=('x1', 'x2', 'x4'), default='x4',
                     help='Static bitrate (only used with --no-hooks)')
     ap.add_argument('--br-default', choices=('x1', 'x2', 'x4'), default=None,
                     help='Compile-time default bitrate multiplier for the BR menu item (default: x4)')
-    ap.add_argument('--fps-default', type=int, choices=(16, 18, 20, 24), default=None,
-                    help='Compile-time default FPS for the FPS menu item (default: target FPS_DEFAULT, else 18)')
+    ap.add_argument('--fps-default', type=int, choices=(16, 18, 24), default=None,
+                    help='Compile-time default FPS for the FPS menu item (16/18/24; default: target FPS_DEFAULT, else 18)')
     ap.add_argument('--smr-diag', action='store_true',
                     help='Diagnostic build: replace the menu page with the SMR/encoder runtime values')
     ap.add_argument('--no-mod', action='store_true',
@@ -233,11 +233,9 @@ def main():
 
     target = load_target(a.target)
     res = a.resolution or getattr(target, 'DEFAULT_RES', 'std')
-    res_def_width = 1600 if res == 'std' else 1728
-    # A target may set its own default BR menu value (e.g. type-e = x2); --br-default wins.
+    # A target may set its own default BR menu value (type-e = x4); --br-default wins.
     br_choice = a.br_default or getattr(target, 'DEFAULT_BR', None)
-    # ...and its own default fps (type-e = 16); Type D omits it and keeps the 18 in osdmenu.c.
-    # --fps-default wins so a diagnostic build can force 16 fps on Type D without changing its default.
+    # All targets default to 18 fps in osdmenu.c; --fps-default overrides that for one build.
     fps_default = a.fps_default if a.fps_default is not None else getattr(target, 'FPS_DEFAULT', None)
     no_mod = a.no_mod
     if a.full_image and no_mod:
@@ -282,7 +280,7 @@ def main():
         fps_def = f'-DFPS_DEFAULT={fps_default} ' if fps_default else ''
         diag_def = '-DSMR_DIAG=1 ' if a.smr_diag else ''
         run_toolchain(
-            f'mipsel-linux-gnu-gcc -DFW_BUILD={a.build} -DRES_DEF_WIDTH={res_def_width} {br_def}{fps_def}{diag_def}{cfg_inc}{CFLAGS} -c src/osdmenu.c -o {bld_rel}/osd.o && '
+            f'mipsel-linux-gnu-gcc -DFW_BUILD={a.build} {br_def}{fps_def}{diag_def}{cfg_inc}{CFLAGS} -c src/osdmenu.c -o {bld_rel}/osd.o && '
             f'mipsel-linux-gnu-ld {linker_flags(target)} -o {bld_rel}/osd.elf {bld_rel}/osd.o'
         )
 

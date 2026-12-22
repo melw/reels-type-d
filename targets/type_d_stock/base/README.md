@@ -45,18 +45,16 @@ injected code/asset changes. On stock `.302`:
   boot selector there black-screens the device even with the stock Dnine content (2026-12-13);
 - settings use the real stock NVM words, so they persist across a power-cycle.
 
-`--resolution std` (1600x1200) is supported: the build patches the encode table for the first boot, and
-the runtime hook (`res_width_hook` at `GetMovieSizeWidth`) syncs it from `NVM_RES` before preview setup.
-Only the encode-mode table is switched; the stock geometry getter runs unchanged at both sizes. The REC
-menu switches at runtime (applied between recordings). The vd base's crop clamp was ported and tried on
-the 1600 path (builds 11-13), but it corrupted the stock 1600 preview; build 15 bypassed it and gave a
-clean 1600 preview and valid 1600x1200 recordings, so the clamp is not applied.
+Resolution is fixed at build time. `--resolution std` (the default) patches the stock 1728x1296
+encode-mode table to 1600x1200; `--resolution native` leaves the stock table. Only the encode-mode table
+is patched; the stock geometry getter runs unchanged at both sizes. The vd base's crop clamp was ported
+and tried on the 1600 path (builds 11-13), but it corrupted the stock 1600 preview; build 15 bypassed it
+and gave a clean 1600 preview and valid 1600x1200 recordings, so the clamp is not applied.
 
 ## Status
 
-Device-confirmed: fast boot, instant motor/menu after the splash, clean power-off, clean previews at
-both 1728x1296 and 1600x1200, runtime resolution switching (`Res` menu row), 20 fps, and recordings
-at both sizes.
+Device-confirmed: fast boot, instant motor/menu after the splash, clean power-off, and clean previews
+and recordings at both 1728x1296 and 1600x1200 (build 16).
 
 The A3026 `.303` (`KAZJ15.303`) and D0926 `.304` (`KAZM28.304`) factory images share the same
 code/asset layout but are different bases with their own shifted address maps. They have their own

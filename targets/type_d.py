@@ -33,6 +33,7 @@ DEFSYMS = {
 BUILD_SUBDIR = ""
 STAGE_SUBDIR = ""
 CARD_MODE = "patch-loader"
+DEFAULT_RES = "std"
 
 SPLASH_OFF, SPLASH_LEN, SPLASH_MAX = 0x333948, 20385, 0x5000
 SPLASH_SHA256 = "60cdc9b2ad876beb343d7d2f84e1d2f5ad5f06cd5665945e760c99bc3e4b3af7"
@@ -95,7 +96,8 @@ def splash(img, opts):
     draw.rectangle([425, 170, 659, 213], fill=(249, 185, 0))             # erase "Type D - WIP"
     font = ImageFont.truetype(io.BytesIO(font_bytes), 20)
     res = opts.get("res", "std")
-    res_txt = "Encode 1728x1296 (native)" if res == "native" else "Encode 1600x1200 (cropped)"
+    res_txt = "1728x1296 (native)" if res == "native" else "1600x1200 (std)"
+    fps = opts.get("fps_default") or 18
     lines = [
         "Res : " + res_txt,
         "B/R : x1/x2/x4, default x4 ~32Mb/s",
@@ -103,7 +105,7 @@ def splash(img, opts):
         "Exp : Auto or Manual",
         "Feat: Auto stop at reel end,",
         "      Stall guard, FilmGrain off,",
-        "      3DNR on, FPS: 16, 18 or 24,",
+        f"      3DNR on, FPS 16/18/24 (def {fps}),",
         "      Recording date, OSD stats",
         "      In REC: arrows +/- for menu",
         "", "", "",                                                      # room for future lines

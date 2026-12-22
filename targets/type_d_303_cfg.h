@@ -12,8 +12,6 @@
 
 #define TD_SCRATCH        0x80345000u
 #define SCRATCH_INIT      1
-#define RES_SEL           1
-#define FPS_20            1
 
 /* ---- stock globals (`.303`, -0x70 from `.302`) ------------------------------------------ */
 #define BTN_CODE          0xA0E8B760u
@@ -47,7 +45,6 @@
 #define MOTOR_STOP_ADDR   0x80DDC600u
 
 /* NVM persistent settings struct (0x80E0AD34, -0x70 from `.302`). */
-#define NVM_RES           0x80E0AD40u
 #define NVM_R             0x80E0AD48u
 #define NVM_G             0x80E0AD4Cu
 #define NVM_B             0x80E0AD50u
@@ -104,7 +101,6 @@
 
 /* ---- inline-asm fragments ---------------------------------------------------------------- */
 #define FPS_LOAD_ASM      "  lui   $7, 0x8034\n  lw    $7, 0x5100($7)\n"
-#define FPS_DEF_ASM       "0xea60"
 #define BR_LOAD_ASM       "  lui   $1, 0x8034\n  lw    $1, 0x533c($1)\n"
 #define BR_RET_ASM        "0x80240594"
 #define QP_LOAD_ASM       "  lui   $3, 0x8034\n  lw    $3, 0x5338($3)\n"
@@ -114,11 +110,5 @@
 #define ONTIMER_PRE_ASM   "  move  $7, $6\n"
 #define ONTIMER_RET_ASM   "0x8011e34c"
 
-#define RES_STATE_HI_ASM  "0x80e1"
-#define RES_STATE_LO_ASM  "-0x5a4c"
-#define RES_NVM_LO_ASM    "-0x52c0"
-#define RES_TBL_HI_ASM    "0x80de"
-#define RES_W_LO_ASM      "-0x3958"
-#define RES_H_LO_ASM      "-0x3954"
 
 #endif /* KODAK_TYPE_D_303_CFG_H */

@@ -8,9 +8,10 @@ encoding, and guards that stop a recording when the reel ends or the card stalls
 `build.py --target universal`. It is one read-only card file that recognises the installed firmware on
 Type D (`.302`, `.303`, `.304`) and Type E (`.401`) units, patches the matching build in RAM, and never
 writes the SPI flash. The installed firmware stays untouched; remove the card to boot the installed firmware
-again. The FW 320 universal build passes the emulator matrix; a device run is still pending. Earlier Type E
-in-image runtime builds are device-tested (boot, UI/menu, x2 recordings, and a full 2000+ frame reel at
-x4/16 after enlarging the bitstream window). Type E settings are non-persistent scratch for now.
+again. The FW 321 universal build passes the emulator matrix (all 24 tests); a device run is still
+pending. Earlier Type E in-image runtime builds are device-tested (boot, UI/menu, x2 recordings, and a
+full 2000+ frame reel at x4/16 after enlarging the bitstream window). Settings persist in the stock
+`.401` settings struct.
 
 ### Universal card loader / test mode (default distribution)
 
@@ -38,12 +39,11 @@ and [docs/BUILDING.md](docs/BUILDING.md#universal-card-loader-default-distributi
 ### Type D stock-base target
 
 The `type-d-stock` target builds the same mod on **Kodak's own factory `.302` image** instead of
-videodoctor's base. It needs no forum firmware, starts on the stock native 1728×1296 encode table (the REC
-menu also offers 1600×1200, applied between recordings), and is a flashable image. Build 10 is
-device-confirmed fast, and build 16 is device-confirmed with the runtime resolution switch and 20 fps;
-the 1600×1200 preview, switching and recordings at both sizes are clean without the vd crop clamp.
-The `.303` (`type-d-303`) and `.304` (`type-d-304`) factory targets carry the same runtime resolution
-switch and 16/18/20/24 fps options; they also run through the universal card loader.
+videodoctor's base. It needs no forum firmware and is a flashable image. Build 10 is device-confirmed
+fast, and build 16 is device-confirmed with clean previews and recordings at both 1600×1200 and
+1728×1296 without the vd crop clamp. Resolution is fixed at build time (`--resolution std` by default,
+`native` for 1728×1296). The `.303` (`type-d-303`) and `.304` (`type-d-304`) factory targets build the
+same mod for the universal card loader.
 
 It builds on the work of **videodoctor** (the Type D base firmware: 1600×1200, 18 fps, working auto
 exposure) and **0dan0** (the original Type A/B/C mods, the menu approach and the font). This repo
@@ -57,8 +57,8 @@ You supply the chosen base yourself, and the build checks it by SHA256.
 
 | |                                                                                                                                                                                      |
 |---|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Picture** | Bitrate ×4 by default on both Type D and Type E (≈32 Mb/s at ×4, ≈16 at ×2; menu: ×1/×2/×4). FilmGrain off, 3D noise reduction on. 1600×1200 cropped to the image, or native 1728×1296 incl. sprocket holes. Stock-base Type D targets switch between them in the REC menu (saved; applied between recordings); on videodoctor's base and Type E it is a build option |
-| **Frame rate** | 16/18/24 fps, menu-selected (default 18); stock-base Type D also offers 20 fps. Written into the file metadata |
+| **Picture** | Bitrate ×4 by default on both Type D and Type E (≈32 Mb/s at ×4, ≈16 at ×2; menu: ×1/×2/×4). FilmGrain off, 3D noise reduction on. Resolution fixed at build time: 1600×1200 cropped to the image (default), or native 1728×1296 incl. sprocket holes |
+| **Frame rate** | 16/18/24 fps, menu-selected (default 18), saved across power cycles. Written into the file metadata |
 | **White balance** | Manual R/G/B gains, live in the preview, saved across power cycles                                                                                                                   |
 | **Exposure** | Auto (stock) or manual, saved across power cycles. Fixes the light/dark pumping on dense film                                                                                        |
 | **Date** | Sets the recording date written into files (1980–2100), so a reel can carry the year it was shot                                                                                     |
@@ -95,7 +95,7 @@ python3 build.py --target universal --build <N> --dump <dump.bin>
 python3 build.py --build <N>                 # -> out/build-<N>/FWDV280.BIN   (<N> = number shown on screen)
 python3 build.py --build <N> --card          # also build FW96658T.BIN (single target, runs from the card)
 
-# Type D on Kodak's factory .302 base (flashable; menu 1600x1200/1728x1296, native default)
+# Type D on Kodak's factory .302 base (flashable; fixed resolution, std 1600x1200 default)
 python3 build.py --target type-d-stock --build <N>
 
 # Type E (.401, G3026) runtime test build (emitted as a card loader, not flashable)

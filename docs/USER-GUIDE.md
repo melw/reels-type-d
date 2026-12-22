@@ -20,12 +20,12 @@ the unit to it.
 
 Unknown installed firmware is left unchanged: the card shows `Unknown firmware` briefly, then starts the
 installed firmware normally. If the card program stops or the screen stays black, remove the card and
-cold-boot the unit; the installed firmware still boots. **Never put `LDDV280.BIN` on a card.**
+cold-boot the unit; the installed firmware still boots.
 
-The universal card carries the per-target builds: `.303` and `.304` units have the runtime `Res` switch in
-the REC menu; `.302` units (including videodoctor's base and FW 270–295) use the fixed `type-d` build
-resolution (1600×1200 by default); Type E (`.401`) uses x4 bitrate, 18 fps, fixed resolution, and
-temporary settings that reset at each power-on. Type D settings are saved as usual. See
+The universal card carries the per-target builds. Every target uses the same menu and behavior: the
+encode resolution is fixed in the build (1600×1200 by default, 1728×1296 with a native build), frame rate
+is 16/18/24 fps (default 18), and settings are saved across power cycles. Type E (`.401`) defaults to x4
+bitrate and 18 fps. See
 [BUILDING.md](BUILDING.md#universal-card-loader-default-distribution) for what is in each target build.
 
 ## Flashing (permanent install)
@@ -44,9 +44,9 @@ Windows gives larger cards by default.
 4. With the Reels **powered off**, insert the card and power on.
 5. The power LED lights and the screen stays black for about 30 s while it flashes. **Do not cut the
    power.** It then boots into the new firmware.
-6. Check the build number: the start-up screen shows it at the bottom (`Vers: FW <N> Type D` and the
-   build date), and it is always in the top right of the screen as `FW <N>`. If the start-up screen 
-   still shows an older number, or "Type D - WIP", the new file wasn't flashed.
+6. Check the build number: the start-up screen shows it at the bottom (`Vers: FW <N> Type D` or
+   `Type E`, and the build date), and it is always in the top right of the screen as `FW <N>`. If the
+   start-up screen still shows an older number, or "Type D - WIP", the new file wasn't flashed.
 
 If the old build still boots, look at the card. If `FWDV280.BIN` is still there, the flash never ran.
 See [BUILDING.md: It didn't flash](BUILDING.md#it-didnt-flash).
@@ -87,13 +87,14 @@ Date:
  1984-09-01      date that will be written into recordings
 ```
 
+`Res:` shows the fixed build resolution while in preview.
+
 **While recording**, the same list becomes the settings menu:
 ```
 Frm:1234         frames encoded so far
 WB gains:
 [689],256,204    [ ] = the value you are editing
 FPS: 18          frame rate written into the file
-Res:1728x1296    capture resolution (stock-base Type D; changes after the take stops)
 BR: x4           bitrate multiplier
 ASt: ON          reel-end auto-stop (off (M) while exposure is manual)
 Qp:22/16 f-      encoder Qp now / lowest this recording, then the Qp floor setting (- = off)
@@ -114,8 +115,7 @@ with the `FW` number is the most useful thing you can post.
 
 The menu **only works while recording.** In preview the stock firmware owns the buttons, so the mod
 can't use them there. The easy way: start a short throwaway recording, set everything up, stop, then
-capture for real. **Settings are saved** and survive a power cycle on Type D builds; Type E card builds
-currently keep them in cleared scratch, so they reset at each boot.
+capture for real. **Settings are saved** and survive a power cycle on all Type D and Type E builds.
 
 | button | action |
 |---|---|
@@ -131,8 +131,7 @@ The `[ ]` brackets mark the value being edited.
 | setting | values | default | notes |
 |---|---|---|---|
 | **WB** R, G, B | 16–999 each | stock auto WB | Applied live, so you see the result straight away. The first press takes the current gains as its starting point, so nothing jumps (or 689,256,218 if the current gains look invalid) |
-| **FPS** | 16 / 18 / 24 (stock-base Type D also offers 20) | 18 | Playback rate written into the file. Takes effect on the **next** recording |
-| **Res** | 1728x1296 (native) / 1600x1200 (std) | 1728x1296 on `type-d-stock`, `type-d-303`, `type-d-304` (Type E, videodoctor Type D: fixed at build) | Shown only on the stock-base Type D targets (`type-d-stock`, `type-d-303`, `type-d-304`). Applies after the current recording stops, before the next one starts; saved across power cycles. `Reset` returns to the build default |
+| **FPS** | 16 / 18 / 24 | 18 | Playback rate written into the file. Takes effect on the **next** recording |
 | **BR** | x1 / x2 / x4 | x4 | x1 ≈ 8 Mb/s (stock), x2 ≈ 16, x4 ≈ 32; the *file* bitrate scales with FPS (x2 is ≈15.5 Mb/s at 18 fps, ≈20.6 at 24), but FPS does not change how fast the card has to absorb data — only BR and resolution do. Takes effect on the next recording. |
 | **ASt** | ON / OFF | ON | Reel-end auto-stop. Turn it OFF if very faded or thin film gets stopped early |
 | **QpF** (the `f` value on the Qp row) | - (off), 15–22 | off | Advanced: leave it off. See below |
@@ -193,21 +192,14 @@ stalls at the same spot on one reel, record that reel at x2, or use Auto exposur
   consider x2 or split the recording in half.
 - **Sharpness** is optical: clean the lens and the film gate. The firmware can't sharpen a blurry
   image.
-- **Resolution:** two encode sizes:
-  - **1600x1200 (`std`)** — cropped to the picture;
+- **Resolution:** two encode sizes, fixed at build time:
+  - **1600x1200 (`std`)** — cropped to the picture; the default;
   - **1728x1296 (`native`)** — the whole film gate, sprocket holes included, with slightly more grain
     and detail.
 
-  On **`type-d-stock`**, **`type-d-303`** and **`type-d-304`** the `Res` menu row switches between them
-  at runtime. Those targets start on native 1728x1296 unless built with `--resolution std`; the choice
-  is saved across power cycles, and `Reset` returns to the build default. A switch made while recording
-  takes effect after that recording stops, so the current file keeps the size it started with. Only the
-  encode-mode table is switched; the stock geometry getter runs unchanged at both sizes and the
-  videodoctor crop clamp is not applied.
-
-  On **`type-d`** (videodoctor's base) and **`type-e`** (`.401`) the size is fixed at build time by
-  `--resolution std|native` and there is no `Res` menu row. Both default to `std`. See
-  [BUILDING.md](BUILDING.md).
+  The resolution applies to every target the same way: choose it when building with
+  `--resolution std|native`. There is no `Res` menu row, and the size is shown on the preview screen.
+  See [BUILDING.md](BUILDING.md).
 
 ## Troubleshooting
 

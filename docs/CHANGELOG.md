@@ -5,8 +5,8 @@ between were development and test builds. The top entry is the latest release. W
 commands are given, running them on the release's commit reproduces the listed output; where a
 SHA256 is shown, it matches exactly (see [BUILDING.md](BUILDING.md#reproducibility-check)).
 
-## FW 320, type probe v13, SD flash dumper v4
-Rebuild: `python3 build.py --target universal --build 320 --date 2026-12-22` -> `FW96658T.BIN` (281,744 B), SHA256 `9bce9d5862671eaa8a54900a1c30052bdd35e3ad777e1e2018de76d94d0db0d3`
+## FW 321
+Rebuild: `python3 build.py --target universal --build 321 --date 2026-12-22` -> `FW96658T.BIN` (282,016 B), SHA256 `371b775c42a2e3036ca30b7e9b8e1c767bf150af09277069730fd40c6f2445a6`
 
 - **Universal card loader (default distribution).** `build.py --target universal` builds one read-only `FW96658T.BIN` covering 11 installed bases across Type D (`.302`, `.303`, `.304`) and Type E (`.401`), patching the matching target in RAM and leaving unknown firmware untouched. Runs in test mode with no permanent flashing.
 - **Type D stock-base targets (`.302`, `.303`, `.304`).** Added `type-d-stock` (`.302`), `type-d-303` (A3026), and `type-d-304` (D0926) to build directly on Kodak's factory firmware without videodoctor's base. Support for switching between 1728x1296 and 1600x1200 (`Res` menu) and 20 fps is included on these stock-base targets (`.303` and `.304` in the universal card; `.302` via `--target type-d-stock`).

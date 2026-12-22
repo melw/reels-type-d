@@ -11,13 +11,13 @@ Base: `targets/type_e/base/stock-401.rbn`, 14,712,716 B (`0xE07F8C`), SHA256 `09
 
 | item | address | bytes |
 |---|---|---:|
-| mod `.text` + `.rodata` | `0x80336F20` … `0x8033A2B0` | 13,200 (x4 default) |
-| placement limit (Dnine notice) | `0x8033A6C0` | 1,040 B headroom |
+| mod `.text` + `.rodata` | `0x80336F20` … `0x8033A380` | 13,408 (x4 default) |
+| placement limit (Dnine notice) | `0x8033A6C0` | 832 B headroom |
 | scratch base | `0x80345000` … `0x80345800` | 2,048 |
 | card loader / stack / stage 1 | `0x87000000` / `0x87E00000` / `0x87F00000` | unchanged |
 
-The default is x4 (an x2-default build links at 13,232 B and leaves 1,008 B). `targets/type_e.py`
-patches the SMR ring sizing (`0x1ac0a4`/`0x1ac550`) so x4 runs without stalling; see
+The default is x4; `targets/type_e.py` patches the SMR ring sizing (`0x1ac0a4`/`0x1ac550`) so x4
+runs without stalling; settings persist in the stock `.401` settings struct; see
 [ADDRESSES.md](ADDRESSES.md).
 
 ## Why the Type D cave cannot be reused
@@ -62,7 +62,8 @@ operation does not touch it:
 - the notice is not the boot splash, and normal boot never decodes it.
 
 The block is zeroed in the target image and again by `load_mod()` at boot, so an uninitialised
-scratch (for example the OnTimer path running before the first `osd_main`) sees zeros.
+scratch (for example the OnTimer path running before the first `osd_main`) sees zeros. It holds only
+runtime state; persistent settings live in the stock `.401` settings struct at `0x80E09F84`.
 
 ## Runtime-only card loader
 
@@ -83,6 +84,7 @@ new mechanism.
 - The in-image runtime build booted on a G3026: the stock UI/OSD/menu worked, x2 recordings
   completed (272 frames, then 400 after a restart; later a full 471 MB reel), and a full 2000+
   frame reel at x4/16 ran cleanly after enlarging the H.264 bitstream window by 2 MiB.
-- The FW 320 universal build (which includes the Type E rows) passes the emulator matrix. The
-  standalone Type E build was not run separately, and neither has been re-run on a device yet.
-- Persistent settings and a flashable `.401` image remain open; see [ADDRESSES.md](ADDRESSES.md).
+- The FW 321 universal build (which includes the Type E rows) passes the emulator matrix (all 24
+  tests). The standalone Type E build was not run separately, and neither has been re-run on a device
+  yet.
+- Settings persistence is resolved; a flashable `.401` image remains open. See [ADDRESSES.md](ADDRESSES.md).

@@ -121,35 +121,23 @@ shown to handle (0dan0's splash tool forces 4:2:2 too). Progressive is untested.
 stock `.302` boot splash itself is 4:2:0 and displays, and `type-d-stock` encodes its slot-1 splash
 that way.
 
-## Resolution switching (stock-base Type D targets)
+## Resolution (fixed at build time)
 
-The factory `.302` (`type-d-stock`), `.303` (`type-d-303`) and `.304` (`type-d-304`) targets build with
-`RES_SEL=1` in their cfg headers. Videodoctor's `type-d` base and `type-e` leave `RES_SEL=0`: their
-encode size is fixed at build time by `--resolution std|native`. On `type-d`, `native` also drops the
-1600 geometry clamp; on `type-e`, `std` only patches the encode table (its geometry site already uses
-the stock `li a0,0x30`).
+All targets select the encode resolution at build time with `--resolution std|native`; `std`
+(1600×1200) is the default and `native` is 1728×1296. There is no runtime `Res` row and no
+`NVM_RES` word.
 
-On the runtime targets:
-
-- Encode-mode idx0 is width/height at `RES_W_ADDR`/`RES_H_ADDR`: `0x80DDC718/1c` (stock `.302`),
-  `0x80DDC6A8/AC` (`.303`) and `0x80DDC598/9C` (`.304`). Stock values are native 1728×1296. The build's
-  `--resolution std` patches them to 1600×1200 for the first boot (before `osd_main` can run);
-  otherwise they stay native. Only these two words are switched; the stock property-48 geometry getter
-  runs unchanged at both sizes. The videodoctor 1600 crop clamp (`0x2BFEB0` on `.302`) is not applied
-  on the factory bases: it corrupted the stock 1600 preview.
-- Persistence is `NVM_RES` in free stock NVM word 3: `0x80E0ADB0` (stock `.302`), `0x80E0AD40`
-  (`.303`) and `0x80E0AC30` (`.304`). 0 = build default, 1 = std, 2 = native. The stock boot validator
-  zeroes values >= 3, so 1 and 2 survive a reboot.
-- `load_res_once` maps `NVM_RES`/`RES_DEF_WIDTH` into `MENU[35]` once per boot. The
-  `GetMovieSizeWidth` hook at `0x80115710` (`j res_width_hook`, restoring the displaced
-  `addiu sp,sp,-8` and resuming at `0x80115718`) copies the persisted size into the encode table
-  before preview setup reads idx0, unless the movie state is recording (10). This makes the persisted
-  choice effective on the first preview after power-on, before `osd_main` runs (which only starts once
-  preview frames do).
-- With `RES_SEL=1` the menu gains a `Res:` row (`CUR_RES`, `CUR_ROWS=1`), toggling `MENU[35]` and
-  persisting `NVM_RES`. The actual `RES_W_ADDR`/`RES_H_ADDR` writes happen in `osd_main` only while
-  recording is stopped: a change made during a take lands after it stops, so the current file keeps
-  its starting size. `Reset` writes `NVM_RES=0` and restores the build default (`RES_DEF_WIDTH`).
+- **`type-d`** (videodoctor's base): the stock encode table is `std` 1600×1200. `native` patches
+  width/height at `0x80DDC718/1C` to 1728×1296 and replaces the 1600 geometry clamp at `0x2BFEB0`
+  with `li a0,0x30` (drop the clamp) for the whole film gate.
+- **Factory Type D `.302` / `.303` / `.304`**: the stock encode table is native 1728×1296.
+  `std` patches only the width/height words: `0x80DDC718/1C` (stock `.302`), `0x80DDC6A8/AC`
+  (`.303`) and `0x80DDC598/9C` (`.304`). The stock geometry getter runs unchanged at both sizes; the
+  videodoctor 1600 crop clamp (`0x2BFEB0` on `.302`) is not applied because it corrupted the stock
+  1600 preview.
+- **`type-e`** (`.401`): the stock encode table is native 1728×1296. `std` patches
+  `0x80DDB8F0/F4` to 1600×1200. There is no 1600-width clamp to remove: the mapped geometry site
+  `0x2BFDB8` already contains `li a0,0x30`.
 
 ## Rules for new hooks
 
@@ -185,20 +173,22 @@ On the runtime targets:
 | `ctx+0x91..93` | per-frame-type Qp caps (upper bounds, not seeds) |
 | `0x80E0A624` | movie state byte: 10 = recording, 8 = preview |
 | `0x80E08DF0` | handle of display pool O1. `resolve()` gives the buffer the OSD draws into |
-| `0x80DDC718` | encode-mode table idx0 width (`+4` = height); factory-base addresses and runtime switching: [Resolution switching](#resolution-switching-stock-base-type-d-targets) |
+| `0x80DDC718` | encode-mode table idx0 width (`+4` = height); factory-base addresses: [Resolution (fixed at build time)](#resolution-fixed-at-build-time) |
 | `0x80069EA0` | `setdate(y, m, d, 0)` |
 | `0x801203A0` | clean recording stop: motor stop + file finalise (used by both auto-stops) |
 
-**NVM settings** struct at `0x80E0ADA4`. Stock uses words 0–2 and 4; word 3 is stock-unused and now
-holds `NVM_RES` on runtime-switching targets. The mod uses other free words that read 0 on a fresh
-unit. So every value has a safe "unset" meaning, and each one is range-checked on load.
+**NVM settings** struct at `0x80E0ADA4`. Stock uses words 0–2 and 4; the other words hold mod
+settings. They read 0 on a fresh unit, so every value has a safe "unset" meaning, and each one is
+range-checked on load. The factory targets use shifted copies of this struct (`.303` −0x70, `.304`
+−0x180, `.401` −0xE20, base `0x80E09F84`), with the same word offsets, so settings persist on all
+Type D and Type E targets.
 
 | word | address | setting |
 |---|---|---|
-| 3 | `0x80E0ADB0` | resolution on runtime-switching targets (0 = build default, 1 = std 1600×1200, 2 = native 1728×1296); stock-unused on the base image |
+| 3 | `0x80E0ADB0` | stock-unused; not used by the mod |
 | 5, 6, 7 | `0x80E0ADB8/BC/C0` | WB R, G, B (0,0,0 = not set → stock AWB) |
 | 8, 9, 10 | `0x80E0ADC4/C8/CC` | date Y, M, D |
-| 11 | `0x80E0ADD0` | fps (16/18/24; also 20 on stock-base Type D) |
+| 11 | `0x80E0ADD0` | fps (16/18/24; 20 only if built with `FPS_20`) |
 | 12 | `0x80E0ADD4` | *retired* (old Qp floor, values 16–26). Deliberately not reused |
 | 13 | `0x80E0ADD8` | reel-end auto-stop **disable** flag (0 = ON, so a fresh unit defaults ON) |
 | 14 | `0x80E0ADDC` | bitrate multiplier. Strict allow-list 1/2/4, so a stale 3 can never load |

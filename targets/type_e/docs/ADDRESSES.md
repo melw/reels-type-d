@@ -16,9 +16,12 @@ Base: `targets/type_e/base/stock-401.rbn`, 14,712,716 B (`0xE07F8C`), SHA256 `09
 | loaded-image data | **−0xE28** | encoder mode table D `0xDDC708` → G `0xDD B8E0`; motor-stop table D `0xDDC670` → G `0xDDB848` |
 
 The uniform −0xE20 BSS shift also maps the Type D settings struct `0x80E0ADA4` to
-**`0x80E09F84`** in `.401`. The per-word free/used status there is still not proven, so the current
-runtime build keeps its settings in the cached in-image scratch at `0x80345000`; the loader clears it
-each boot, so settings are non-persistent.
+**`0x80E09F84`** in `.401`. Stock `.401` has the same settings/validator layout as stock `.302`: the
+validators access the same offsets (`0x3d4`, `0x3e0`–`0x3f4`, `0x3f8`, `0x4b4`–`0x4c0`), and stock
+uses only words 0–4 (plus far-offset words 301–304). Words 5–17 are therefore free for the mod's
+settings, mapped directly from the Type D layout. They read 0 on a fresh unit and every value is
+range-checked on load, so a fresh unit falls back to defaults and **settings persist across power
+cycles**. Scratch at `0x80345000` holds only runtime state.
 
 ## Hook sites
 
@@ -142,7 +145,7 @@ All BSS addresses shift by −0xE20; the two data-table addresses shift by −0x
 | movie state | `0x80E0A624` | `0x80E09804` |
 | display pool handle | `0x80E08DF0` | `0x80E07FD0` |
 | encode mode table | `0x80DDC718/1C` | `0x80DDB8F0/F4` |
-| settings struct base | `0x80E0ADA4` | `0x80E09F84` (mapped; free words not proven) |
+| settings struct base | `0x80E0ADA4` | `0x80E09F84` (persistent settings) |
 
 The settings fields used by the mod map as:
 
@@ -169,16 +172,16 @@ proven `type-d-stock` in-image placement: the second boot-splash slot is the cod
 
 | item | Type E |
 |---|---|
-| mod `.text` + `.rodata` | `0x80336F20` (13,200 B with the x4 default; ends `0x8033A2B0`; limit `0x8033A6C0`) |
+| mod `.text` + `.rodata` | `0x80336F20` (13,408 B with the x4 default; ends `0x8033A380`; limit `0x8033A6C0`, 832 B spare) |
 | scratch base | `0x80345000` |
 | `ST` / `MENU` | base + `0x000` / `0x020` |
 | `FPS_VAL` | base + `0x100` |
 | stall/reel-end/OSD counters | base + `0x300` … `0x398` |
-| settings (non-persistent scratch for now) | base + `0x400` … `0x42C` |
+| persistent settings | stock `.401` settings struct `0x80E09F84` (words 5–17) |
 
 The `.401` stubs therefore load `0x8034xxxx` with offsets `0x5100`/`0x533c`/`0x5338`, the same
 `lui 0x8034` encoding Type D uses. The fps fallback is `0xD2F0` (18 fps, matching `FPS_DEFAULT`)
-instead of `.401`'s stock `0xEA60` (20 fps). See
+instead of `.401`'s stock `0xEA60` (20 fps); normal builds offer 16/18/24 fps. See
 [`PLACEMENT.md`](PLACEMENT.md) for the dedupe, the cave limit and the scratch evidence.
 
 ## Still open
@@ -187,21 +190,17 @@ instead of `.401`'s stock `0xEA60` (20 fps). See
   the in-image runtime mod booted on a G3026, the stock UI/OSD/menu worked, x2 recordings completed
   (272 frames, then 400 after a restart, later a full 471 MB reel), and a full 2000+ frame reel ran
   at x4/16 after enlarging the bitstream window. The
-  current FW 320 universal build passes the emulator matrix (including the Type E rows) against
-  `dumps/DUMP_401.BIN` (hooks applied in RAM, blob copied to `0x80336f20`, scratch at `0x80345000`
-  cleared, no flash writes) but has not been re-run on a device. The standalone Type E build was not
-  run through the emulator separately.
-- **Persistent settings.** `0x80E09F84` is the mapped `.401` settings struct, but which of the
-  mod's words are free there is still not proven. The current runtime build deliberately avoids the
-  real settings struct and keeps WB/date/FPS/BR/Qp/exposure in the scratch block at
-  `0x80345000 + 0x400..0x42C`, which is cleared every boot, so settings do not survive a
-  power-cycle. Moving them into the real NVM struct is still open.
+  current FW 321 universal build passes the emulator matrix (all 24 tests, including the Type E rows)
+  against `dumps/DUMP_401.BIN` (hooks applied in RAM, blob copied to `0x80336f20`, scratch at
+  `0x80345000` cleared, no flash writes) but has not been re-run on a device. The standalone Type E
+  build was not run through the emulator separately.
 - **Flashable `.401` image.** The code placement is solved (the splash-dedupe slot at `0x80336f20`
   with scratch at `0x80345000`), but a flashable `FWDV280.BIN` is still not produced: Type E mod
   builds are emitted only as a card loader (`Flashable=no`) so the installed `.401` flash stays
-  untouched. A flashable image needs device confirmation and persistent settings first; keeping
-  Type E card-only may remain the safer choice.
+  untouched. A flashable image needs device confirmation first; keeping Type E card-only may remain
+  the safer choice.
 
-Resolved and no longer open: runtime-loader support, the code-cave search, and the first in-image
-placement verification. The high-RAM arena (`0x87100000` / scratch `0x87140000`) was retired in favor
-of the in-image splash-dedupe placement above.
+Resolved and no longer open: runtime-loader support, the code-cave search, the first in-image
+placement verification, and persistent settings (the stock `.401` settings struct at `0x80E09F84`
+with the Type D word layout). The high-RAM arena (`0x87100000` / scratch `0x87140000`) was retired in
+favor of the in-image splash-dedupe placement above.

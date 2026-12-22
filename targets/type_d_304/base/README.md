@@ -22,10 +22,11 @@ It writes:
 ## Placement and resolution
 
 `type-d-304` links the mod into the freed second boot-splash slot at `0x80336FD8` (splash-selector
-dedupe at `0x108b60`), uses `0x80345000` as cached scratch, and re-encodes the info splash into slot
-1. The encode-mode table is `0x80DDC598`/`0x80DDC59C` and `NVM_RES` is `0x80E0AC30` (word 3).
-`RES_SEL=1` and `FPS_20=1` add the runtime `Res` row (native 1728x1296 / std 1600x1200, applied
-between recordings) and 20 fps. The stock geometry getter runs unchanged at both sizes; the
-videodoctor 1600 crop clamp is not applied. See [`../type_d_304_cfg.h`](../../type_d_304_cfg.h) and
-the target module [`../../type_d_304.py`](../../type_d_304.py). Build and card-loader emulator tests
-pass; device confirmation is pending.
+dedupe at `0x108b60`), uses `0x80345000` as cached scratch, and re-encodes the info splash into slot 1.
+Resolution is fixed at build time: `--resolution std` (the default) patches the encode-mode table
+`0x80DDC598`/`0x80DDC59C` from native 1728x1296 to 1600x1200; `native` leaves it as stocked. The REC
+menu offers 16/18/24 fps (default 18) and settings persist in the shifted stock settings struct (NVM
+base `0x80E0AC24`). The stock geometry getter runs unchanged at both sizes; the videodoctor 1600 crop
+clamp is not applied. See [`../type_d_304_cfg.h`](../../type_d_304_cfg.h) and the target module
+[`../../type_d_304.py`](../../type_d_304.py). Build and card-loader emulator tests pass; device
+confirmation is pending.

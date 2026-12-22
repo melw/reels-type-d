@@ -7,8 +7,8 @@
  * Layout: like type-d-stock, the mod links into the second boot-splash slot (`0x80336f20`, freed by
  * the splash-selector dedupe) and the scratch state lives in the cached in-image block
  * `0x80345000` (inside the hidden Dnine notice, which normal boot never decodes). The card loader
- * copies the blob there at boot, so the installed flash image is untouched. The "NVM" settings are
- * non-persistent for now; move them to the real settings struct once it is proven free.
+ * copies the blob there at boot, so the installed flash image is untouched. Persistent settings use
+ * the stock `.401` settings struct (`0x80E09F84`, the Type D struct shifted by -0xE20).
  */
 #ifndef KODAK_TYPE_E_CFG_H
 #define KODAK_TYPE_E_CFG_H
@@ -17,7 +17,10 @@
 
 /* ---- runtime layout (card-loader test) ---------------------------------------------------- */
 #define TE_CODE_BASE   0x80336F20u   /* mod .text/.rodata: splash slot 2, copied in by the loader */
-#define TE_SCRATCH     0x80345000u   /* cached in-image scratch + temporary settings (Dnine notice) */
+#define TE_SCRATCH     0x80345000u   /* cached in-image scratch (Dnine notice) */
+
+/* Scratch is image data, not the firmware's zeroed BSS: clear it on the first osd_main call. */
+#define SCRATCH_INIT   1
 
 /* ---- stock globals (`.401`) --------------------------------------------------------------- */
 #define BTN_CODE          0xA0E8A9B0u
@@ -92,22 +95,21 @@
 #define KCB_ORIG          (TE_SCRATCH + 0x378u)
 #define KQ                ((volatile uint32_t *)(TE_SCRATCH + 0x380u))
 
-/* Temporary non-persistent "NVM": a dedicated block in scratch. Runtime builds do not touch the
- * firmware's settings struct yet; the code's range checks make a cold block fall back to the
- * defaults. The real `.401` settings struct maps to 0x80E09F84 (Type D 0x80E0ADA4 - 0xE20), but
- * which words are free there is not proven yet. */
-#define NVM_R             (TE_SCRATCH + 0x400u)
-#define NVM_G             (TE_SCRATCH + 0x404u)
-#define NVM_B             (TE_SCRATCH + 0x408u)
-#define NVM_YEAR          (TE_SCRATCH + 0x40cu)
-#define NVM_MON           (TE_SCRATCH + 0x410u)
-#define NVM_DAY           (TE_SCRATCH + 0x414u)
-#define NVM_FPSN          (TE_SCRATCH + 0x418u)
-#define NVM_AST           (TE_SCRATCH + 0x41cu)
-#define NVM_BR            (TE_SCRATCH + 0x420u)
-#define NVM_QPF           (TE_SCRATCH + 0x424u)
-#define NVM_AEXP          (TE_SCRATCH + 0x428u)
-#define NVM_AGAIN         (TE_SCRATCH + 0x42cu)
+/* Persistent settings: the stock `.401` settings struct at 0x80E09F84 (Type D 0x80E0ADA4
+ * shifted by -0xE20). Stock uses words 0-4; these words are free and range-checked on load, so a
+ * fresh unit (all zero) falls back to the defaults and settings survive a power-cycle. */
+#define NVM_R             0x80E09F98u   /* word 5 */
+#define NVM_G             0x80E09F9Cu   /* word 6 */
+#define NVM_B             0x80E09FA0u   /* word 7 */
+#define NVM_YEAR          0x80E09FA4u   /* word 8 */
+#define NVM_MON           0x80E09FA8u   /* word 9 */
+#define NVM_DAY           0x80E09FACu   /* word 10 */
+#define NVM_FPSN          0x80E09FB0u   /* word 11 = fps number (16, 18 or 24) */
+#define NVM_AST           0x80E09FB8u   /* word 13 = reel-end auto-stop disable flag */
+#define NVM_BR            0x80E09FBCu   /* word 14 = bitrate multiplier (1/2/4) */
+#define NVM_QPF           0x80E09FC0u   /* word 15 = Qp floor (0 = off, 15..22) */
+#define NVM_AEXP          0x80E09FC4u   /* word 16 = manual exposure (us); 0/out of range = Auto */
+#define NVM_AGAIN         0x80E09FC8u   /* word 17 = gain held in manual (x100) */
 
 /* ---- inline-asm fragments ---------------------------------------------------------------- */
 /* These are the `.401` equivalents of the Type D stubs. The bitrate/Qp return addresses are the
